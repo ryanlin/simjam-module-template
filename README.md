@@ -39,20 +39,20 @@ Send these to the `simjam-test` service: on the CONFIGURE or CONTROL tab, open i
 2. **Score.** For the next 5 seconds of simulator time it keeps following. About 7 times a second it asks the simulator where the ball really is, and works out whether that point lands in the central 80% of the wrist image.
 3. **Decide.** It passes if the ball was in that region for at least 90% of the checks and was never outside it for more than 0.5 seconds in a row.
 
-A passing result from our machine:
+A passing result from our machine, on version `0.0.1`:
 
 ```json
 {
   "passed": true,
-  "summary": "tracked ball for 5.0 s: 94% in frame, longest gap 0.1 s",
+  "summary": "tracked ball for 5.0 s: 97% in frame, longest gap 0.0 s",
   "metrics": {
-    "in_frame_pct": 94.1,
-    "longest_gap_s": 0.13,
-    "mean_pixel_error": 116.8,
-    "samples": 34,
-    "acquire_s": 1.0,
-    "loop_hz": 6.7,
-    "run_time_s": 6.37
+    "in_frame_pct": 97.2,
+    "longest_gap_s": 0,
+    "mean_pixel_error": 120.4,
+    "samples": 36,
+    "acquire_s": 0.8,
+    "loop_hz": 7.1,
+    "run_time_s": 6.25
   }
 }
 ```
