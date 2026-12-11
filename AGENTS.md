@@ -61,6 +61,7 @@ Judges send these to the `simjam-test` service:
 | `src/models/track.py` | Control loop that moves the arm | #6 |
 | `tests/` | pytest tests; `src` is on the import path, so `from models.scoring import ...` | |
 | `machine-configs/isaac.json` | Copy of the machine config. Must match what `team-green` runs by the end. | #2, #3 |
+| `assets/ball.usda` | The bouncing ball, loaded by `sim-world` from a URL | #3 |
 | `machine-configs/mujoco.json` | From the template; unused, we are on Isaac | |
 | `meta.json` | Module manifest for the registry | #8 |
 | `README.md` | What judges follow to run the entry | #8 |
@@ -122,18 +123,31 @@ Scripts that connect to the machine take the address and API key from environmen
 
 ## The machine today
 
-`team-green` was set up from Viam's vision-pick example cell. We keep its world and build our scene in it. Issue #2 does the cleanup; until it is closed, expect the example's parts to still be there.
+`team-green` runs our scene (issues #2 and #3). `machine-configs/isaac.json` is a copy of it, plus our module and the `simjam-test` service, which go on the machine at the first release (#9).
 
-| Keep | Remove (example only) |
+| Name | What it is |
 | --- | --- |
-| `sim-world` (`viam-labs:isaac-sim:world`) | eight `red_*` / `blue_*` cube props |
-| `pick-arm` (UR5e, `viam-labs:isaac-sim:arm`) | three bins: `red-bin`, `blue-bin`, `clear-bin` and their `*-bin_*` props |
-| `wrist-cam` (640x480, depth, on the arm's `wrist_3_link`) | `pick-gripper` (Robotiq 2F-85), if the camera mount survives without it |
-| `scene-cam` (1280x720, fixed) | vision services `shapes`, `shape-segments`, `objects` |
-| `world-state` (world state store service) | `shape-grasps`, `object-grasps` and the modules only they use |
-| `table` (0.9 x 1.3 m, top near z = 0), if the ball bounces on it | |
+| `sim-world` | `viam-labs:isaac-sim:world`, with `real_time: true` so simulator time keeps pace with the wall clock |
+| `pick-arm` | UR5e. Speed limits 120 deg/s and 480 deg/s^2. No gripper. |
+| `wrist-cam` | 640x480 with depth, on the arm's `wrist_3_link`, 15 frames per second |
+| `scene-cam` | 1280x720, fixed, behind the arm looking over it at the ball |
+| `ball` | `usd` prop from `assets/ball.usda`: orange, radius 0.06 m, restitution 1.0, no friction |
+| `wall_left`, `wall_right` | fixed cube props at y = +1.1 and y = -1.1 that the ball rebounds off |
+| `world-state` | world state store service |
 
-`pick-arm` is configured with `max_joint_deg_s: 30`, which is too slow for tracking; #2 raises it.
+Numbers the code needs:
+
+| | |
+| --- | --- |
+| Home joints (deg) | `[180, -90, 90, -160, -90, 0]`: camera faces +x, tilted 20 degrees down |
+| Pan joint | index 0. Increasing it turns the camera toward +y, which is the left of the image. |
+| Tilt joint | index 3 (wrist 1). -180 is level; increasing it (toward -160) tilts down. |
+| Wrist camera intrinsics | fx = fy = 457.0 px, cx = 320, cy = 240 (about 70 x 55 degrees) |
+| Wrist camera pose | Same axes as the arm's end-effector pose (X right, Y down, Z forward), offset 150 mm along Y and 30 mm along Z from it. The forward axis is the `o_x, o_y, o_z` of `arm.get_end_position()`. |
+| Ball start | (1.5, -0.9, 0.6) m, launched at 0.9 m/s toward +y |
+| Ball path | x stays at 1.5; y sweeps -1.03 to +1.03 in about 2.3 s per crossing; z bounces 0.06 to 0.60 about every 0.66 s. It does not decay (measured over 60 s), and a world `reset` replays the same path. |
+
+With the arm still at home, the ball leaves the wrist camera's view at both ends of its sweep, so an untracked run fails.
 
 ## Rules that prevent lost work
 
@@ -141,7 +155,7 @@ Scripts that connect to the machine take the address and API key from environmen
 2. **Only the owner of #9 publishes.** Do not run `viam module build start`, `viam module create` or `viam module upload`. Each version number can be used once, and the judged machine runs the latest full release.
 3. **There is one machine.** `viam module reload` replaces the running module for everyone. Tell the team before you use it.
 4. **No secrets in Git or issues.** The repo and its issues are public. No API keys, key IDs or passwords. `.gitignore` blocks `.env*` and `viam.json`.
-5. **No meshes or USD files in Git.** `.gitignore` blocks them; the event asks for assets to be uploaded to the Viam registry instead.
+5. **No meshes or large USD files in Git.** `.gitignore` blocks them; the event asks for heavy assets to be uploaded to the Viam registry instead. The one exception is small hand-written `.usda` files in `assets/`, which the scene loads by URL.
 6. **Don't stop the simulation to save money** while others are working. Restarting takes minutes. It stops by itself after 60 minutes with no movement.
 7. **Don't run `scripts/rename.py`**, and don't change the module ID or model name.
 
@@ -152,13 +166,15 @@ From the module's source and README (https://github.com/viam-modules/viam-isaac-
 - Configure exactly one world; every simulated component points at it with `"world": "sim-world"`.
 - Props are `cube` or `usd` only. There is no sphere primitive.
 - Cubes and obstacles get `restitution = 0.0`, hard-coded. A bouncing ball therefore has to be a `usd` prop that carries its own physics material (`physics:restitution`, with `physxMaterial:restitutionCombineMode = "max"` so its value wins over the surface it hits).
-- A `usd` prop's `usd_path` must be readable from the cloud GPU machine.
-- World DoCommands: `reset` (arms home, props to spawn), `status` (includes `sim_time_s` and performance), `play`, `pause`, `get_prop_pose`, `set_prop_pose`, `park_props`, `add_usd`.
+- A `usd` prop's `usd_path` must be readable from the cloud GPU machine. An `https://raw.githubusercontent.com/...` URL works. The config pins the ball to a commit (tagged `ball-asset-1`), so editing `assets/ball.usda` has no effect until the URL in the config is changed too.
+- World DoCommands: `reset` (arms home, props to spawn), `status` (includes `sim_time`, in seconds, and performance), `play`, `pause`, `get_prop_pose`, `set_prop_pose`, `park_props`, `add_usd`.
 - `set_prop_pose` and `park_props` zero the prop's linear and angular velocity.
 - `get_prop_pose` returns the true world pose in metres. Machine config frames use millimetres.
-- Editing `props` applies without a module restart but resets the world. Changing a camera's `parent_prim`, `width` or `height` needs a module restart.
+- **On the pinned version, any change to `sim-world`'s attributes (including `props`) needs a restart of the Isaac module**: `viam module restart --part-id <part-id> --id viam-labs:isaac-sim`, then about 90 s until the world answers again. Arm and camera changes apply on save.
+- `get_prop_pose` only knows props listed in the config, not ones added at runtime with `add_usd`. It returns `{"pose": {"position": [x, y, z], "orientation_wxyz": [...]}, "prop": name}`.
+- A world `reset` restores a `usd` prop's authored start velocity (`physics:velocity`), so the ball relaunches by itself.
 - Viam camera axes: X right, Y down, Z out of the lens.
-- The simulator can run slower than real time. Measure durations with `sim_time_s` from the world's `status`, not the wall clock.
+- The simulator can run faster or slower than real time (it ran at 1.5 to 1.9x before `real_time` was set). Measure durations with `sim_time` from the world's `status`, not the wall clock.
 - Props are invisible to the motion planner. Direct joint moves (`MoveToJointPositions`) ignore obstacles entirely, so clamp joint targets yourself.
 - The first start, and the first run after some scene changes, can take several minutes while shaders build. Watch the machine's LOGS tab.
 
