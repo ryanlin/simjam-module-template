@@ -58,6 +58,7 @@ RESTRICTED_RADIUS = 4 * FT
 THREE_POINT_RADIUS = 23.75 * FT
 THREE_POINT_CORNER = 22 * FT          # sideways distance from the hoop in the corners
 NET_LENGTH = 0.42
+SUPPORT_FROM_BASELINE = 2.4            # centre of the post; not in the rule book
 NET_BOTTOM_RADIUS = 0.15
 
 APRON = 1.5  # floor shown beyond the boundary lines
@@ -270,8 +271,9 @@ def _end() -> List[Element]:
     out.append(_box("rim_bracket", "rim", (hoop_x + RIM_INNER_RADIUS, -0.06, RIM_HEIGHT - 0.08), (board_x, 0.06, RIM_HEIGHT)))
     out.append(_net("net", (hoop_x, 0.0, RIM_HEIGHT - 2 * RIM_TUBE_RADIUS)))
 
-    # The support stands behind the baseline and reaches over it to the backboard.
-    post_x = baseline + 1.3
+    # The support stands well behind the baseline and reaches over it to the
+    # backboard, which leaves the strip behind the baseline free for cameras.
+    post_x = baseline + SUPPORT_FROM_BASELINE
     out.append(_box("support_base", "padding", (post_x - 0.5, -0.6, 0.0), (post_x + 0.9, 0.6, 0.6)))
     out.append(_box("support_post", "support", (post_x - 0.15, -0.15, 0.6), (post_x + 0.15, 0.15, 3.5)))
     out.append(_box("support_arm", "support", (board_x + BACKBOARD_THICKNESS, -0.1, 3.2), (post_x + 0.15, 0.1, 3.4)))
