@@ -46,7 +46,7 @@ def Xform "ball" (
         prepend apiSchemas = ["PhysicsMaterialAPI", "PhysxMaterialAPI"]
     )
     {
-        float physics:restitution = 0.97
+        float physics:restitution = 1.0
         float physics:staticFriction = 0
         float physics:dynamicFriction = 0
         uniform token physxMaterial:restitutionCombineMode = "max"
