@@ -31,6 +31,25 @@ Attributes (all optional):
     max_gap_s        longest allowed stretch outside it     (default 0.5)
     window_s         scored simulator seconds               (default 5.0)
     acquire_s        simulator seconds allowed to lock on   (default 3.0)
+
+The multi-camera run (models/multirun.py) replaces the task above when the
+`cameras` attribute is set. Every listed camera follows the ball, one of them
+is the active camera, and the active camera changes when it has not seen the
+ball for `lose_after_s`. The check is made against the active camera.
+
+    cameras       list of {"camera": name, "arm": name, "last_resort": bool,
+                  "pan_sign": 1, "tilt_sign": 1}. "arm" is left out for a camera
+                  that cannot move. Only "camera" is required.
+    switch        false keeps the first active camera for the whole run (default true)
+    lose_after_s  seconds without the ball before the active camera changes (default 2.0)
+    layup         true starts the Brunson layup once the cameras lock on, and
+                  scores until it ends (default false)
+    hoop          [x, y, z] of the rim centre in metres, for the layup (default: models/brunson.py)
+    max_window_s  longest scored stretch, whatever the layup does (default 40.0)
+    min_loop_hz   fewer checks per second than this fails the run (default 3.0)
+
+With `cameras` set, `min_fraction` defaults to 0.75, `max_gap_s` to 3.0 and
+`window_s` to 12.0.
 """
 
 import asyncio
@@ -53,7 +72,7 @@ from viam.resource.types import Model, ModelFamily
 from viam.services.generic import Generic
 from viam.utils import ValueTypes, struct_to_dict
 
-from models import brunson, scoring, track
+from models import brunson, multirun, scoring, track
 from models.camera_pose import world_to_camera
 from models.detect import find_ball, read_rgb_image
 
@@ -90,14 +109,37 @@ class SimJamTest(Generic, EasyResource):
         for key, low, high in (("region_fraction", 0.0, 1.0), ("min_fraction", 0.0, 1.0)):
             if key in attrs and not low < float(attrs[key]) <= high:
                 raise ValueError(f"{key} must be above {low} and at most {high}")
-        for key in ("max_gap_s", "window_s", "acquire_s"):
+        for key in ("max_gap_s", "window_s", "acquire_s", "lose_after_s", "max_window_s", "min_loop_hz"):
             if key in attrs and float(attrs[key]) <= 0:
                 raise ValueError(f"{key} must be positive")
-        return [
+        if "hoop" in attrs and len(list(attrs["hoop"])) != 3:
+            raise ValueError("hoop must be [x, y, z] in metres")
+        required = [
             str(attrs.get("world", "sim-world")),
             str(attrs.get("arm", "pick-arm")),
             str(attrs.get("camera", "wrist-cam")),
-        ], []
+        ]
+        for entry in cls._camera_entries(attrs):
+            for name in (entry["camera"], entry.get("arm")):
+                if name and name not in required:
+                    required.append(name)
+        return required, []
+
+    @staticmethod
+    def _camera_entries(attrs: Mapping) -> List[dict]:
+        """The `cameras` attribute as a list of dicts, checked. Empty when it is not set."""
+        entries = []
+        for item in attrs.get("cameras") or []:
+            entry = dict(item) if isinstance(item, Mapping) else {"camera": item}
+            if not entry.get("camera"):
+                raise ValueError('each entry in cameras needs a "camera" name')
+            entry["camera"] = str(entry["camera"])
+            entry["arm"] = str(entry["arm"]) if entry.get("arm") else None
+            entries.append(entry)
+        names = [e["camera"] for e in entries]
+        if len(set(names)) != len(names):
+            raise ValueError("cameras lists the same camera twice")
+        return entries
 
     def reconfigure(self, config: ComponentConfig, dependencies: Mapping[ResourceName, ResourceBase]) -> None:
         attrs = struct_to_dict(config.attributes)
@@ -111,6 +153,34 @@ class SimJamTest(Generic, EasyResource):
         self.max_gap_s = float(attrs.get("max_gap_s", scoring.MAX_GAP_S))
         self.window_s = float(attrs.get("window_s", scoring.WINDOW_S))
         self.acquire_s = float(attrs.get("acquire_s", 3.0))
+
+        # The multi-camera run, used when `cameras` is set.
+        self.views = [
+            multirun.View(
+                name=entry["camera"],
+                camera=dependencies[Camera.get_resource_name(entry["camera"])],
+                arm=dependencies[Arm.get_resource_name(entry["arm"])] if entry["arm"] else None,
+                last_resort=bool(entry.get("last_resort", False)),
+                pan_sign=float(entry.get("pan_sign", 1.0)),
+                tilt_sign=float(entry.get("tilt_sign", 1.0)),
+            )
+            for entry in self._camera_entries(attrs)
+        ]
+        self.multi = multirun.Params(
+            ball=self.ball,
+            track=self.track_enabled,
+            switch=bool(attrs.get("switch", True)),
+            layup=bool(attrs.get("layup", False)),
+            hoop=[float(x) for x in attrs["hoop"]] if "hoop" in attrs else None,
+            lose_after_s=float(attrs.get("lose_after_s", multirun.LOSE_AFTER_S)),
+            region_fraction=self.region_fraction,
+            min_fraction=float(attrs.get("min_fraction", multirun.MIN_FRACTION)),
+            max_gap_s=float(attrs.get("max_gap_s", multirun.MAX_GAP_S)),
+            window_s=float(attrs.get("window_s", multirun.WINDOW_S)),
+            max_window_s=float(attrs.get("max_window_s", multirun.MAX_WINDOW_S)),
+            acquire_s=self.acquire_s,
+            min_loop_hz=float(attrs.get("min_loop_hz", multirun.MIN_LOOP_HZ)),
+        )
 
     async def detect_ball(self, *, timeout: Optional[float] = None) -> dict:
         """Detect once using the camera; this command does not move anything."""
@@ -152,6 +222,9 @@ class SimJamTest(Generic, EasyResource):
         Returns {"passed": bool, "summary": "<one line>", "metrics": {...}}.
         `run` adds the run time to metrics.
         """
+        if self.views:
+            return await multirun.run_multi(self.world, self.views, self.multi, trace=self.trace)
+
         intrinsics = (await self.camera.get_properties()).intrinsic_parameters
         fx, fy = intrinsics.focal_x_px, intrinsics.focal_y_px
         cx, cy = intrinsics.center_x_px, intrinsics.center_y_px

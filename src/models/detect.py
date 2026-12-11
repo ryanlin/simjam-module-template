@@ -104,11 +104,26 @@ def find_ball(
     return float(columns.mean()), float(rows.mean()), math.sqrt(count / math.pi)
 
 
+# Cameras found to have no source named "color" (by id; they live as long as the module).
+_UNNAMED_SOURCE: set = set()
+
+
+def _pick_color(images):
+    """The colour picture among a camera's images: the one named "color", else
+    the only image, else the first that is not a depth map. None if there is none."""
+    named = next((image for image in images if image.name == "color"), None)
+    if named is not None:
+        return named
+    pictures = [image for image in images if "depth" not in (image.name or "").lower()]
+    return pictures[0] if pictures else None
+
+
 async def read_rgb_image(camera: Camera, *, timeout: float = 5.0) -> NDArray[np.uint8]:
     """Read and decode the named color image from a Viam RGB-D camera.
 
     Selecting the source explicitly avoids accidentally decoding the depth
     image. Viam's Pillow helper handles JPEG, PNG, and its native RGBA format.
+    A colour-only camera whose single image has another name is read too.
     Missing or undecodable color images raise ValueError; an expired camera
     read raises asyncio.TimeoutError. Camera metadata is not used as a clock.
     """
@@ -118,12 +133,20 @@ async def read_rgb_image(camera: Camera, *, timeout: float = 5.0) -> NDArray[np.
     # Keep SDK imports out of the pure array detector's import path.
     from viam.media.utils.pil import viam_to_pil_image
 
-    images, _ = await asyncio.wait_for(
-        camera.get_images(filter_source_names=["color"]), timeout=timeout
-    )
-    color_image = next((image for image in images if image.name == "color"), None)
+    color_image = None
+    if id(camera) not in _UNNAMED_SOURCE:
+        images, _ = await asyncio.wait_for(
+            camera.get_images(filter_source_names=["color"]), timeout=timeout
+        )
+        color_image = next((image for image in images if image.name == "color"), None)
     if color_image is None:
-        raise ValueError("camera returned no image with source name 'color'")
+        # A colour-only camera has one image and may not call it "color": asking
+        # for that name returns nothing. Ask for everything and take the picture.
+        images, _ = await asyncio.wait_for(camera.get_images(), timeout=timeout)
+        color_image = _pick_color(images)
+        if color_image is None:
+            raise ValueError("camera returned no color image")
+        _UNNAMED_SOURCE.add(id(camera))  # skip the wasted first call next time
 
     try:
         with viam_to_pil_image(color_image) as decoded:
