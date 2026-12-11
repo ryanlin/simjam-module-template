@@ -38,10 +38,16 @@ is the active camera, and the active camera changes when it has not seen the
 ball for `lose_after_s`. The check is made against the active camera.
 
     cameras       list of {"camera": name, "arm": name, "last_resort": bool,
-                  "pan_sign": 1, "tilt_sign": 1}. "arm" is left out for a camera
+                  "pan_sign": 1, "tilt_sign": 1, "base_m": [x, y, z]}. "base_m"
+                  is where the arm's base stands in the world, in metres (its
+                  frame translation in the machine config); it is needed to
+                  score any camera whose arm is not at the world origin. "arm" is left out for a camera
                   that cannot move. Only "camera" is required.
     switch        false keeps the first active camera for the whole run (default true)
     lose_after_s  seconds without the ball before the active camera changes (default 2.0)
+    play          "fast_break" launches the fast break (#36) at the start of the run
+                  in place of the layup; the run then passes only if he scores
+                  (default "layup")
     layup         true starts the Brunson layup once the cameras lock on, and
                   scores until it ends (default false)
     hoop          [x, y, z] of the rim centre in metres, for the layup (default: models/brunson.py)
@@ -163,6 +169,7 @@ class SimJamTest(Generic, EasyResource):
                 last_resort=bool(entry.get("last_resort", False)),
                 pan_sign=float(entry.get("pan_sign", 1.0)),
                 tilt_sign=float(entry.get("tilt_sign", 1.0)),
+                base_m=[float(x) for x in entry.get("base_m", (0.0, 0.0, 0.0))],
             )
             for entry in self._camera_entries(attrs)
         ]
@@ -171,6 +178,7 @@ class SimJamTest(Generic, EasyResource):
             track=self.track_enabled,
             switch=bool(attrs.get("switch", True)),
             layup=bool(attrs.get("layup", False)),
+            play=str(attrs.get("play", "layup")),
             hoop=[float(x) for x in attrs["hoop"]] if "hoop" in attrs else None,
             lose_after_s=float(attrs.get("lose_after_s", multirun.LOSE_AFTER_S)),
             region_fraction=self.region_fraction,
@@ -205,10 +213,15 @@ class SimJamTest(Generic, EasyResource):
         # to its spawn pose with its launch velocity, so the bounce replays the same way.
         await self.world.do_command({"command": "reset"})
         # Fixed props may not move back on a world reset; the Brunson show (#21) moves the figure.
-        try:
-            await brunson.park(self.world)
-        except Exception:
-            LOGGER.warning("could not park the Brunson figure (not in this scene?)", exc_info=True)
+        if self.multi.play == "fast_break":
+            # The fast break's figure and ball are launched by the world reset. Pin them at
+            # half court until `run` launches them again; they have no gravity, so they stay.
+            await brunson.FastBreak(self.world, self.ball).hold()
+        else:
+            try:
+                await brunson.park(self.world)
+            except Exception:
+                LOGGER.warning("could not park the Brunson figure (not in this scene?)", exc_info=True)
         await track.go_home(self.arm)
         self.last_result = None
         return {"reset": True}
@@ -349,4 +362,6 @@ class SimJamTest(Generic, EasyResource):
             return await brunson.Show(self.world, self.ball).run()
         if cmd == "layup":
             return await brunson.Layup(self.world, self.ball).run()
-        raise ValueError(f"Unknown command {cmd!r}. Use reset, run, status, detect, brunson or layup.")
+        if cmd == "fast_break":
+            return await brunson.FastBreak(self.world, self.ball).run()
+        raise ValueError(f"Unknown command {cmd!r}. Use reset, run, status, detect, brunson, layup or fast_break.")
