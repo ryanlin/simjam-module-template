@@ -15,6 +15,11 @@ Scoring starts once the active camera has had the ball in the region a few
 checks in a row. If `layup` is on, the Brunson figure's layup (brunson.py)
 starts at that moment and the run is scored until it finishes.
 
+With `play` set to "fast_break" (#36) the order is the other way round: the
+fast break is launched first, because the ball starts at half court where no
+camera can find it, and the cameras lock on as he brings it into range. The
+run is then scored until the play finishes, and passes only if he scored.
+
 Nothing here imports the Viam SDK: the world, arms and cameras are passed in,
 so the whole run is tested with fakes.
 """
@@ -53,6 +58,9 @@ class View:
     home_deg: Optional[Sequence[float]] = None
     pan_sign: float = 1.0
     tilt_sign: float = 1.0
+    # Where the arm's base stands in the world, in metres. An arm reports its end pose
+    # from its own base, so scoring a camera on an arm that isn't at the world origin needs this.
+    base_m: Sequence[float] = (0.0, 0.0, 0.0)
 
 
 @dataclass
@@ -61,6 +69,7 @@ class Params:
     track: bool = True
     switch: bool = True
     layup: bool = True
+    play: str = "layup"   # "layup" (with `layup` on), or "fast_break"
     hoop: Optional[Sequence[float]] = None
     lose_after_s: float = LOSE_AFTER_S
     region_fraction: float = scoring.REGION_FRACTION
@@ -102,7 +111,12 @@ def _check(
     it is checked against what it detected.
     """
     if view.arm is not None and end is not None:
-        point = world_to_camera(ball_m, (end.x / 1000, end.y / 1000, end.z / 1000), (end.o_x, end.o_y, end.o_z))
+        end_m = (
+            end.x / 1000 + view.base_m[0],
+            end.y / 1000 + view.base_m[1],
+            end.z / 1000 + view.base_m[2],
+        )
+        point = world_to_camera(ball_m, end_m, (end.o_x, end.o_y, end.o_z))
         pixel = scoring.project_to_pixel(point, lens.fx, lens.fy, lens.cx, lens.cy)
     else:
         pixel = (sighting[0], sighting[1]) if sighting else None
@@ -127,10 +141,19 @@ async def run_multi(
     trace: Optional[list] = None,
     clock: Callable[[], float] = time.monotonic,
     make_layup: Optional[Callable[[], Any]] = None,
+    make_play: Optional[Callable[[], Any]] = None,
 ) -> dict:
     """Run the multi-camera task once. Returns {"passed", "summary", "metrics"}."""
     if not views:
         return scoring.failure("no cameras configured")
+
+    fast_break = params.play == "fast_break"
+    play = None
+    if fast_break:
+        # Launch before anything else: it is a world reset, which sends the arms home
+        # and may restart the simulator clock that the loop below measures from.
+        play = make_play() if make_play is not None else brunson.FastBreak(world, params.ball, hoop=params.hoop)
+        await play.launch()
 
     lenses = {v.name: lens for v, lens in zip(views, await asyncio.gather(*(_lens(v.camera) for v in views)))}
     rigs = list(await asyncio.gather(*(
@@ -160,6 +183,8 @@ async def run_multi(
     start = float((await world.do_command({"command": "status"}))["sim_time"])
     wall_start = clock()
     now, now_wall = 0.0, wall_start
+    if play is not None:
+        layup_task = asyncio.ensure_future(play.run())
 
     try:
         while True:
@@ -200,7 +225,7 @@ async def run_multi(
                 in_a_row = in_a_row + 1 if locked else 0
                 if in_a_row >= LOCK_SAMPLES:
                     acquired_at = now
-                    if params.layup:
+                    if params.layup and not fast_break:
                         layup_task = asyncio.ensure_future(make_layup().run())
                 elif now > params.acquire_s:
                     if not seen_once:
@@ -236,7 +261,16 @@ async def run_multi(
     metrics["loop_hz"] = round(loops / max(clock() - wall_start, 1e-6), 1)
     metrics["cameras"] = [v.name for v in views]
     metrics.update(director.summary())
-    if params.layup:
+    if fast_break:
+        scored = bool(layup_result and layup_result.get("scored"))
+        metrics["fast_break_scored"] = scored
+        metrics["fast_break_time_s"] = float(layup_result["time_s"]) if layup_result else None
+        if result["passed"] and not scored:
+            result["passed"] = False
+            result["summary"] = "the cameras kept the ball in frame, but the fast break did not finish: " + (
+                layup_result["summary"] if layup_result else "it was still running when scoring stopped"
+            )
+    elif params.layup:
         metrics["layup_grabbed"] = bool(layup_result and layup_result.get("grabbed"))
         metrics["layup_scored"] = bool(layup_result and layup_result.get("scored"))
     if result["passed"]:

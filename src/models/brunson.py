@@ -461,6 +461,223 @@ class Layup(Show):
         }
 
 
+
+# --- the fast break (#36) ------------------------------------------------------
+#
+# A full update of the six-part figure takes about half a second on the machine
+# (one set_prop_pose per simulator loop), far too slow to animate a run. So the
+# fast break uses a one-piece figure (assets/brunson.usda) and lets physics do
+# the running: the figure and the ball (assets/fastbreak_ball.usda) are both
+# authored with the same launch velocity and no gravity, and a world reset
+# restores that velocity. Only the stop, the jump and the shot are scripted.
+
+FB_FIGURE = "brunson"               # the one-piece figure prop; its origin is the floor point between his feet
+FB_HAND_OFFSET_M = (-0.19, -0.29, 1.05)  # ball centre from the figure's origin: in front of his right hand, clear of the leg
+FB_TAKEOFF_FROM_HOOP_M = 1.3        # he stops and jumps this far short of the hoop centre, on the side he comes from
+FB_JUMP_HEIGHT_M = 0.9
+FB_JUMP_UPDATES = 6                 # figure updates for the whole jump (even); each also moves the ball until it is shot
+FB_SHOT_SPEED_M_S = 3.0             # the ball along its scripted arc
+FB_STEP_HZ = 6.0                    # updates per second the scripted part aims for; the machine manages about this for one or two props
+FB_POLL_S = 0.15                    # how often to check where he is during the run
+FB_RUN_TIMEOUT_S = 40.0             # wall-clock; the run takes about 4 s of simulator time
+FB_DROP_UPDATES = 4                 # the ball has no gravity, so its fall from the rim to the floor is scripted too
+FB_STAGES = ("launch", "run", "jump", "shot", "drop", "done")
+
+
+def takeoff_point(hoop: Sequence[float], start: Sequence[float], distance_m: float = FB_TAKEOFF_FROM_HOOP_M) -> Vec:
+    """Where the figure's origin is when he jumps: on the floor, `distance_m` from the hoop centre toward `start`."""
+    x, y = hoop_standoff(hoop, start, distance_m)
+    return (x, y, 0.0)
+
+
+def reached(position: Sequence[float], start: Sequence[float], takeoff: Sequence[float]) -> bool:
+    """True once he has run at least as far as the take-off point, measured along the line from `start`."""
+    dx, dy = takeoff[0] - start[0], takeoff[1] - start[1]
+    length = (dx * dx + dy * dy) ** 0.5
+    if length < 1e-9:
+        return True
+    along = ((position[0] - start[0]) * dx + (position[1] - start[1]) * dy) / length
+    return along >= length
+
+
+def jump_heights(height_m: float = FB_JUMP_HEIGHT_M, updates: int = FB_JUMP_UPDATES) -> List[float]:
+    """Height of each jump update: up to exactly `height_m` at the middle one, back to exactly 0."""
+    count = max(2, 2 * (updates // 2))
+    return [height_m * (1.0 - (2.0 * i / count - 1.0) ** 2) for i in range(1, count + 1)]
+
+
+def drop_steps(start: Sequence[float], floor_z: float = BALL_RADIUS_M, updates: int = FB_DROP_UPDATES) -> List[Vec]:
+    """Ball positions from `start` straight down to rest on the floor, speeding up as a fall does."""
+    count = max(1, updates)
+    return [(start[0], start[1], start[2] - (start[2] - floor_z) * (i / count) ** 2) for i in range(1, count + 1)]
+
+
+class FastBreak:
+    """Brunson runs from half court with the ball, jumps and puts it through the rim.
+
+    `launch()` starts the run: it is a world reset, which restores the launch
+    velocity authored in the two USD files (and sends every arm home). `run()`
+    then waits for him to reach the take-off point, stops him there, and
+    scripts the jump, the shot and the ball's fall. `hold()` pins both at
+    their spawn poses, for the time between `reset` and `run`.
+
+    `world` is anything with `do_command`. `hoop` is the rim centre in world
+    metres; left as None it is worked out from the `court` prop.
+    """
+
+    def __init__(
+        self,
+        world,
+        ball: str = "ball",
+        hoop: Optional[Sequence[float]] = None,
+        *,
+        figure: str = FB_FIGURE,
+        on_stage: Optional[Callable[[str], None]] = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.world = world
+        self.ball = ball
+        self.figure = figure
+        self.hoop = hoop
+        self.on_stage = on_stage
+        self.sleep = sleep
+        self.clock = clock
+        self.stage = "idle"
+        self.updates = 0
+        self.launched_at: Optional[float] = None
+
+    def _stage(self, name: str) -> None:
+        self.stage = name
+        if self.on_stage is not None:
+            self.on_stage(name)
+
+    async def _pose(self, prop: str) -> Tuple[Vec, List[float]]:
+        reply = await self.world.do_command({"command": "get_prop_pose", "prop": prop})
+        pose = reply.get("pose", reply)
+        return tuple(pose["position"]), list(pose.get("orientation_wxyz", [1, 0, 0, 0]))  # type: ignore[return-value]
+
+    async def _place(self, positions: Mapping[str, Sequence[float]]) -> None:
+        await asyncio.gather(*(
+            self.world.do_command({
+                "command": "set_prop_pose",
+                "prop": name,
+                "position": [float(v) for v in position],
+                "orientation_wxyz": [1.0, 0.0, 0.0, 0.0],
+            })
+            for name, position in positions.items()
+        ))
+        self.updates += 1
+
+    async def _pace(self, tick: float) -> None:
+        await self.sleep(max(0.0, 1.0 / FB_STEP_HZ - (self.clock() - tick)))
+
+    async def _find_hoop(self, toward: Sequence[float]) -> Tuple[Vec, str]:
+        if self.hoop is not None:
+            return (float(self.hoop[0]), float(self.hoop[1]), float(self.hoop[2])), "argument"
+        try:
+            court, _ = await self._pose(COURT_PROP)
+            return hoop_from_court(court, toward), "court"
+        except Exception:
+            return DEFAULT_HOOP_M, "default"
+
+    async def hold(self) -> None:
+        """Pin the figure and the ball at their spawn poses. They have no gravity, so they stay."""
+        await self.world.do_command({"command": "park_props", "props": [self.figure, self.ball]})
+
+    async def launch(self) -> None:
+        """Start the run. This is a world reset: launch velocities come back, and every arm goes home."""
+        self._stage("launch")
+        await self.world.do_command({"command": "reset"})
+        self.launched_at = self.clock()
+
+    async def run(self) -> dict:
+        """Everything after `launch()`. Calls `launch()` first if nobody has."""
+        if self.launched_at is None:
+            await self.launch()
+        begun = self.launched_at or self.clock()
+
+        # Where he started and which way he is going, from his first two positions.
+        self._stage("run")
+        first, _ = await self._pose(self.figure)
+        await self.sleep(FB_POLL_S)
+        position, _ = await self._pose(self.figure)
+        heading = (position[0] - first[0], position[1] - first[1], 0.0)
+        moving = (heading[0] ** 2 + heading[1] ** 2) ** 0.5 > 1e-3
+        ahead = add(first, tuple(100.0 * h for h in heading)) if moving else first
+        hoop, hoop_from = await self._find_hoop(ahead)
+        takeoff = takeoff_point(hoop, first)
+
+        arrived = False
+        while moving and self.clock() - begun < FB_RUN_TIMEOUT_S:
+            if reached(position, first, takeoff):
+                arrived = True
+                break
+            await self.sleep(FB_POLL_S)
+            position, _ = await self._pose(self.figure)
+
+        scored = False
+        if arrived:
+            # Stop him exactly at the take-off point; a set_prop_pose also zeroes the launch velocity.
+            self._stage("jump")
+            heights = jump_heights()
+            top = len(heights) // 2
+            shot: List[Vec] = []
+            fall: List[Vec] = []
+            await self._place({self.figure: takeoff, self.ball: add(takeoff, FB_HAND_OFFSET_M)})
+            for i, height in enumerate(heights):
+                tick = self.clock()
+                feet = add(takeoff, (0.0, 0.0, height))
+                positions: Dict[str, Sequence[float]] = {self.figure: feet}
+                if i < top:
+                    positions[self.ball] = add(feet, FB_HAND_OFFSET_M)
+                    if i == top - 1:  # the top of the jump: the ball leaves his hand from here
+                        shot = shot_steps(positions[self.ball], hoop, FB_SHOT_SPEED_M_S, FB_STEP_HZ)
+                        fall = drop_steps(shot[-1])
+                else:
+                    if i == top:
+                        self._stage("shot")
+                    if i - top < len(shot):
+                        positions[self.ball] = shot[i - top]
+                await self._place(positions)
+                await self._pace(tick)
+            for point in shot[len(heights) - top:]:
+                tick = self.clock()
+                await self._place({self.ball: point})
+                await self._pace(tick)
+            scored = True
+
+            # The ball has no gravity, so its fall to the floor is scripted as well.
+            self._stage("drop")
+            for point in fall:
+                tick = self.clock()
+                await self._place({self.ball: point})
+                await self._pace(tick)
+
+        self._stage("done")
+        took = round(self.clock() - begun, 1)
+        if scored:
+            summary = (
+                f"ran the fast break to the hoop at ({hoop[0]:.2f}, {hoop[1]:.2f}), "
+                f"jumped {FB_JUMP_HEIGHT_M:.1f} m and scored ({took} s)"
+            )
+        elif not moving:
+            summary = f"the figure did not move after the launch ({took} s)"
+        else:
+            summary = f"the figure never reached the take-off point within {FB_RUN_TIMEOUT_S:.0f} s ({took} s)"
+        return {
+            "brunson": True,
+            "fast_break": True,
+            "scored": scored,
+            "summary": summary,
+            "updates": self.updates,
+            "time_s": took,
+            "hoop": [float(v) for v in hoop],
+            "hoop_from": hoop_from,
+            "takeoff": [float(v) for v in takeoff],
+        }
+
+
 async def park(world) -> None:
     """Put the figure back where the machine config spawns it."""
     await world.do_command({"command": "park_props", "props": list(PARTS)})

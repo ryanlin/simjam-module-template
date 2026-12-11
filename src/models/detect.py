@@ -104,8 +104,11 @@ def find_ball(
     return float(columns.mean()), float(rows.mean()), math.sqrt(count / math.pi)
 
 
+_COLOUR_ONLY: set = set()  # ids of cameras found to have no source named "color"
+
+
 async def read_rgb_image(camera: Camera, *, timeout: float = 5.0) -> NDArray[np.uint8]:
-    """Read and decode the named color image from a Viam RGB-D camera.
+    """Read and decode the colour image from a Viam camera, RGB-D or colour only.
 
     Selecting the source explicitly avoids accidentally decoding the depth
     image. Viam's Pillow helper handles JPEG, PNG, and its native RGBA format.
@@ -118,12 +121,23 @@ async def read_rgb_image(camera: Camera, *, timeout: float = 5.0) -> NDArray[np.
     # Keep SDK imports out of the pure array detector's import path.
     from viam.media.utils.pil import viam_to_pil_image
 
-    images, _ = await asyncio.wait_for(
-        camera.get_images(filter_source_names=["color"]), timeout=timeout
-    )
-    color_image = next((image for image in images if image.name == "color"), None)
+    color_image = None
+    key = id(camera)
+    if key not in _COLOUR_ONLY:
+        images, _ = await asyncio.wait_for(
+            camera.get_images(filter_source_names=["color"]), timeout=timeout
+        )
+        color_image = next((image for image in images if image.name == "color"), None)
     if color_image is None:
-        raise ValueError("camera returned no image with source name 'color'")
+        # A colour-only camera (no depth) names its one image after itself, not "color".
+        # Remember that, so later reads of it take a single call.
+        images, _ = await asyncio.wait_for(camera.get_images(), timeout=timeout)
+        color_image = next(
+            (image for image in images if image.name != "depth" and "dep" not in str(image.mime_type).lower()), None
+        )
+        if color_image is None:
+            raise ValueError("camera returned no color image")
+        _COLOUR_ONLY.add(key)
 
     try:
         with viam_to_pil_image(color_image) as decoded:

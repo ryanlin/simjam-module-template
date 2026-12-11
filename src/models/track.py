@@ -21,9 +21,9 @@ TILT_JOINT = 3   # increasing it tilts the camera down
 # How far each joint may move from home, in degrees. Direct joint commands
 # ignore obstacles, so these keep the arm clear of the floor and itself.
 PAN_RANGE_DEG = 60.0
-TILT_RANGE_DEG = 25.0
+TILT_RANGE_DEG = 60.0
 
-TILT_GAIN = 0.25        # low on purpose: follow the ball's average height, not each bounce
+TILT_GAIN = 0.8         # the fast break (#36) sends the ball up to the rim, so the tilt has to keep up
 LEAD_S = 0.25           # how far ahead of the ball's sideways motion to aim
 IMAGE_AGE_S = 0.1       # how old a camera image is by the time we have it
 ANGLE_TRUST = 0.6       # share of each sighting's surprise applied to the ball's estimated angle
