@@ -45,7 +45,8 @@ ARMS_UP = 0.25          # share of fans with both arms up
 
 # Where each stand's front row starts, and how far along it runs.
 BASELINE_FRONT_X = -3.8          # behind the basket's support (to x = -2.7) and the sky tower's arm
-SIDELINE_FRONT_Y = 9.6           # beyond the apron (|y| = 9.17) and the broadcast tower's arm
+SIDELINE_FRONT_Y = 10.6          # beyond the apron (|y| = 9.17), the sideline camera stands (to |y| = 9.25)
+                                 # and those arms' reach, and the broadcast tower's arm
 BASELINE_SPAN = (-SIDELINE_FRONT_Y, SIDELINE_FRONT_Y)   # y range of the stand behind the baseline
 SIDELINE_SPAN = (BASELINE_FRONT_X, 12.0)                 # x range of each sideline stand
 BASELINE_SECTION_SEATS = 8
