@@ -12,7 +12,7 @@ def Xform "ball" (
 {
     float physics:mass = 0.06
     # Sideways launch, so the path is wider than the wrist camera's view.
-    vector3f physics:velocity = (0, 0.9, 0)
+    vector3f physics:velocity = (0, 0.6, 0)
 
     def Sphere "geom" (
         prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
