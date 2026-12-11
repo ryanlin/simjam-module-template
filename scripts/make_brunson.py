@@ -364,18 +364,21 @@ def build_torso():
 
 def build_arm(sign):
     x, y = 2.3, sign * 0.29
+    # Bring the right palm to the existing fast-break ball anchor without
+    # changing the figure root, ball spawn, or scripted shot path.
+    hand_dx, hand_dz = (-0.070, 0.025) if sign == -1 else (0.0, 0.0)
     ellipsoid("deltoid", (x, sign * 0.259, 1.490), (0.080, 0.074, 0.100), "skin")
     segment("upper_arm", (x - 0.010, y, 1.270), (x, sign * 0.260, 1.505), 0.051, 0.065, "skin")
     ellipsoid("elbow", (x - 0.012, y, 1.270), (0.050, 0.051, 0.052), "skin")
-    segment("forearm", (x - 0.008, y, 1.060), (x - 0.014, y, 1.270), 0.035, 0.048, "skin")
+    segment("forearm", (x - 0.008 + hand_dx, y, 1.060 + hand_dz), (x - 0.014, y, 1.270), 0.035, 0.048, "skin")
     # Pale wristband adds a readable break between the forearm and hand.
-    segment("wristband", (x - 0.009, y, 1.057), (x - 0.009, y, 1.095), 0.036, 0.037, "white")
-    ellipsoid("palm", (x - 0.008, y, 1.026), (0.025, 0.037, 0.040), "skin")
+    segment("wristband", (x - 0.009 + hand_dx, y, 1.057 + hand_dz), (x - 0.009 + hand_dx, y, 1.095 + hand_dz), 0.036, 0.037, "white")
+    ellipsoid("palm", (x - 0.008 + hand_dx, y, 1.026 + hand_dz), (0.025, 0.037, 0.040), "skin")
     for finger in range(4):
         fy = y + (finger - 1.5) * 0.013
-        ellipsoid("finger", (x - 0.012, fy, 0.994 + (0.002 if finger in (0, 3) else 0)),
+        ellipsoid("finger", (x - 0.012 + hand_dx, fy, 0.994 + hand_dz + (0.002 if finger in (0, 3) else 0)),
                   (0.012, 0.0062, 0.014), "skin", 12, 8)
-    ellipsoid("thumb", (x - 0.029, y - sign * 0.033, 1.019), (0.014, 0.014, 0.024), "skin", 16, 8)
+    ellipsoid("thumb", (x - 0.029 + hand_dx, y - sign * 0.033, 1.019 + hand_dz), (0.014, 0.014, 0.024), "skin", 16, 8)
     # A restrained elbow highlight prevents the arm from looking like one tube.
     ellipsoid("elbow_cap", (x + 0.028, y, 1.267), (0.019, 0.033, 0.034), "skin_shadow", 16, 10)
 

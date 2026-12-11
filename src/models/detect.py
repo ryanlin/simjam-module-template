@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
-from PIL import Image
+from PIL import Image, ImageFilter
 
 if TYPE_CHECKING:
     from viam.components.camera import Camera
@@ -23,11 +23,80 @@ if TYPE_CHECKING:
 
 # Start with orange and allow yellow-orange highlights from Isaac's lighting.
 # Tune these against rendered images rather than the USD material color alone.
-DEFAULT_BALL_COLOR = (255, 165, 0)
-DEFAULT_TOLERANCE = 25.0  # Hue distance in degrees, including wraparound at red.
+DEFAULT_BALL_COLOR = (250, 75, 14)
+DEFAULT_TOLERANCE = 7.0  # Hue distance in degrees, including wraparound at red.
 DEFAULT_MIN_PIXELS = 25
-DEFAULT_MIN_SATURATION = 0.4  # HSV saturation/value both range from 0 to 1.
+DEFAULT_MIN_SATURATION = 0.4  # Keep orange highlights while rejecting gray.
 DEFAULT_MIN_VALUE = 0.15
+
+
+def _ball_region(mask: NDArray[np.bool_], min_pixels: int) -> tuple[float, float, float] | None:
+    """Select one compact connected region, rather than averaging all orange.
+
+    Runs of adjacent pixels are joined between rows. This avoids a Python
+    flood-fill over every pixel of a camera frame. Small morphology kernels
+    bridge leather seams and remove isolated skin highlights.
+    """
+    binary = Image.fromarray(mask.astype(np.uint8) * 255)
+    binary = binary.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
+    binary = binary.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    clean = np.asarray(binary) != 0
+    edges = np.diff(np.pad(clean.astype(np.int8), ((0, 0), (1, 1))), axis=1)
+    starts_y, starts_x = np.nonzero(edges == 1)
+    _, ends_x = np.nonzero(edges == -1)
+    parents, runs = [], []
+
+    def root(index):
+        while parents[index] != index:
+            parents[index] = parents[parents[index]]
+            index = parents[index]
+        return index
+
+    previous, current, last_y = [], [], -2
+    for y, left, right in zip(starts_y, starts_x, ends_x):
+        y, left, right = int(y), int(left), int(right)
+        if y != last_y:
+            previous = current if y == last_y + 1 else []
+            current, last_y = [], y
+        index = len(parents)
+        parents.append(index)
+        runs.append((y, left, right))
+        for other in previous:
+            _, other_left, other_right = runs[other]
+            if other_right < left:
+                continue
+            if other_left > right:
+                break
+            parents[root(index)] = root(other)
+        current.append(index)
+
+    regions = {}
+    for index, (y, left, right) in enumerate(runs):
+        key = root(index)
+        # Use only genuinely color-matching pixels for center and radius;
+        # morphology decides membership but does not invent observations.
+        columns = np.flatnonzero(mask[y, left:right]) + left
+        count = len(columns)
+        if not count:
+            continue
+        stats = regions.setdefault(key, [0, 0, 0, left, right, y, y])
+        stats[0] += count
+        stats[1] += int(columns.sum())
+        stats[2] += y * count
+        stats[3], stats[4] = min(stats[3], left), max(stats[4], right)
+        stats[5], stats[6] = min(stats[5], y), max(stats[6], y)
+    best, score = None, 0.0
+    for count, sum_x, sum_y, left, right, top, bottom in regions.values():
+        width, height = right - left, bottom - top + 1
+        aspect = width / height
+        fill = count / (width * height)
+        if count < min_pixels or not 0.55 <= aspect <= 1.8 or fill < 0.45:
+            continue
+        candidate_score = count * min(aspect, 1 / aspect)
+        if candidate_score > score:
+            best = (sum_x / count, sum_y / count, math.sqrt(count / math.pi))
+            score = candidate_score
+    return best
 
 
 def find_ball(
@@ -46,10 +115,10 @@ def find_ball(
     hue distance in degrees (0..180). Saturation and brightness thresholds keep
     gray surfaces, white highlights, and very dark pixels out of the mask.
 
-    The centroid and area-equivalent radius describe the matching pixels that
-    are visible. A clipped or shaded ball can therefore have a biased center
-    or a smaller radius. All matching pixels are treated as one target; choose
-    a ball color that is distinct from the rest of the scene.
+    The centroid and area-equivalent radius describe the matching pixels in
+    the strongest compact connected region. Isolated highlights and long skin
+    regions are discarded. A clipped or shaded ball can still have a biased
+    center or a smaller radius.
 
     Invalid image data or parameters raise ValueError rather than reporting
     an absent ball. Returned coordinates and radius are plain Python floats.
@@ -98,11 +167,9 @@ def find_ball(
         & (hsv[:, :, 2] >= min_value * 255.0)
     )
 
-    rows, columns = np.nonzero(mask)
-    count = len(columns)
-    if count < min_pixels:
+    if np.count_nonzero(mask) < min_pixels:
         return None
-    return float(columns.mean()), float(rows.mean()), math.sqrt(count / math.pi)
+    return _ball_region(mask, min_pixels)
 
 
 # Cameras found to have no source named "color". Held weakly: a camera that is

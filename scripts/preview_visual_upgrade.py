@@ -24,7 +24,7 @@ from mathutils import Vector
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from models.brunson import hand_position
+from models.brunson import FB_HAND_OFFSET_M, hand_position
 
 
 def point_at(obj, target):
@@ -94,13 +94,20 @@ def main():
     config = json.loads(args.config.read_text())
     world = next(value for value in config["components"] if value["name"] == "sim-world")
     props = {value["name"]: value for value in world["attributes"]["props"]}
-    for name in ("brunson_leg_l", "brunson_leg_r", "brunson_torso", "brunson_arm_l", "brunson_arm_r", "brunson_head"):
-        prop = props[name]
-        import_asset(Path(prop["usd_path"]), name, prop["position"])
-
-    # The ball is shown at its existing palm anchor for reviewing carry clearance.
-    arm = props["brunson_arm_r"]["position"]
-    ball_position = hand_position(arm)
+    if "brunson" in props:
+        figure = props["brunson"]
+        import_asset(Path(figure["usd_path"]), "brunson", figure["position"])
+        feet = figure["position"]
+        center = (feet[0], feet[1], feet[2] + 1.25)
+        arm = (feet[0], feet[1] - 0.29, feet[2] + 1.28)
+        ball_position = tuple(a + b for a, b in zip(feet, FB_HAND_OFFSET_M))
+    else:
+        for name in ("brunson_leg_l", "brunson_leg_r", "brunson_torso", "brunson_arm_l", "brunson_arm_r", "brunson_head"):
+            prop = props[name]
+            import_asset(Path(prop["usd_path"]), name, prop["position"])
+        center = props["brunson_torso"]["position"]
+        arm = props["brunson_arm_r"]["position"]
+        ball_position = hand_position(arm)
     import_asset(Path(props["ball"]["usd_path"]), "basketball", ball_position)
 
     # Keep the existing court's geometry and materials in the context shot.
@@ -113,7 +120,6 @@ def main():
     bpy.context.object.name = "Preview_ground"
     bpy.context.object.data.materials.append(ground)
 
-    center = props["brunson_torso"]["position"]
     x, y, _ = center
     light("Key", (x - 3.0, y - 3.0, 5.0), 300, 4.0, (1.0, 0.94, 0.87), (x, y, 1.0))
     light("Fill", (x - 1.0, y + 3.5, 3.0), 140, 3.0, (0.82, 0.88, 1.0), (x, y, 1.1))
