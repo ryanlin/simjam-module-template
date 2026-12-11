@@ -109,7 +109,7 @@ VIAM_GLYPHS = (
       (2, 7, 8), (1, 2, 8), (1, 8, 9), (11, 1, 9), (9, 10, 11))),
 )
 
-CENTRE_LOGO_WIDTH = 6.0
+CENTRE_LOGO_WIDTH = 8.0
 SPONSOR_PANEL_CENTRES = (-8.0, 0.0, 8.0)
 SPONSOR_PANEL_Y = HALF_WIDTH + 0.8
 SPONSOR_PANEL_WIDTH = 3.2
@@ -327,15 +327,30 @@ def _wordmark(name: str, material: str, centre: Point, width: float,
 def _sponsorship() -> List[Element]:
     out = [_wordmark("viam_centre_logo", "sponsor_black", (0, 0, Z_SPONSOR),
                      CENTRE_LOGO_WIDTH)]
-    for i, x in enumerate(SPONSOR_PANEL_CENTRES, 1):
-        y0 = SPONSOR_PANEL_Y - SPONSOR_PANEL_DEPTH / 2
-        out.append(_box(f"viam_panel_{i}", "sponsor_black",
-                        (x - SPONSOR_PANEL_WIDTH / 2, y0, Z_APRON),
-                        (x + SPONSOR_PANEL_WIDTH / 2, y0 + SPONSOR_PANEL_DEPTH,
-                         Z_APRON + SPONSOR_PANEL_HEIGHT)))
-        out.append(_wordmark(f"viam_panel_logo_{i}", "sponsor_white",
-                             (x, y0 - 0.004, Z_APRON + SPONSOR_PANEL_HEIGHT / 2),
-                             2.6, upright=True))
+    # Quarter turns keep each board facing into the court. Baseline boards
+    # flank the basket supports, leaving the middle clear for the cameras.
+    placements = [(x, SPONSOR_PANEL_Y, 0) for x in SPONSOR_PANEL_CENTRES]
+    placements += [(x, -SPONSOR_PANEL_Y, 2) for x in SPONSOR_PANEL_CENTRES]
+    placements += [(HALF_LENGTH + 0.8, y, 3) for y in (-4.8, 4.8)]
+    placements += [(-HALF_LENGTH - 0.8, y, 1) for y in (-4.8, 4.8)]
+    for i, (x, y, turns) in enumerate(placements, 1):
+        half_w, half_d = SPONSOR_PANEL_WIDTH / 2, SPONSOR_PANEL_DEPTH / 2
+        board = _box(f"viam_panel_{i}", "sponsor_black",
+                     (-half_w, -half_d, Z_APRON),
+                     (half_w, half_d, Z_APRON + SPONSOR_PANEL_HEIGHT))
+        front = _wordmark(f"viam_panel_logo_{i}", "sponsor_white",
+                          (0, -half_d - 0.004, Z_APRON + SPONSOR_PANEL_HEIGHT / 2),
+                          2.6, upright=True)
+        # Print the back too so overview cameras outside the court can read it.
+        rear = Element(f"viam_panel_rear_logo_{i}", front.material,
+                       tuple((-u, -v, z) for u, v, z in front.points), front.faces)
+        for element in (board, front, rear):
+            points = []
+            for u, v, z in element.points:
+                for _ in range(turns):
+                    u, v = -v, u
+                points.append((x + u, y + v, z))
+            out.append(Element(element.name, element.material, tuple(points), element.faces))
     return out
 
 
