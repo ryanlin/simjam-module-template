@@ -206,36 +206,97 @@ def test_the_file_opens_as_usd():
 
 # --- colours ---------------------------------------------------------------------
 
-@pytest.mark.parametrize("name", sorted(stadium.MATERIALS))
+# Deliberately inside the detector's band: true Knicks orange on the baseline and
+# left (+y) stands, so a camera looking at them can lose the ball and the task can be
+# shown failing as well as passing (owner's decision, pull request #61). Making the
+# tracking cope with it is issue #62.
+DELIBERATELY_BALL_COLOURED = {"seat_orange"}
+
+
+@pytest.mark.parametrize("name", sorted(set(stadium.MATERIALS) - DELIBERATELY_BALL_COLOURED))
 @pytest.mark.parametrize("brightness", [0.4, 0.6, 1.0, 1.5, 2.0])
 def test_no_stadium_colour_reads_as_the_ball(name, brightness):
     rgb = [min(255, round(255 * c * brightness)) for c in stadium.MATERIALS[name]]
     assert find_ball(np.full((480, 640, 3), rgb, dtype=np.uint8)) is None
 
 
-@pytest.mark.parametrize("name", sorted(stadium.MATERIALS))
-def test_stadium_colours_keep_a_margin_from_the_detector(name):
-    # The court's rule: anything within 40 degrees of the ball's hue must be clearly unsaturated.
-    r, g, b = stadium.MATERIALS[name]
+def hue_and_saturation(rgb):
+    r, g, b = rgb
     high, low = max(r, g, b), min(r, g, b)
     if high == low:
-        return
-    saturation = (high - low) / high
+        return 0.0, 0.0
     if high == r:
         hue = 60 * (((g - b) / (high - low)) % 6)
     elif high == g:
         hue = 60 * ((b - r) / (high - low) + 2)
     else:
         hue = 60 * ((r - g) / (high - low) + 4)
-    distance = min(abs(hue - 38.8), 360 - abs(hue - 38.8))
+    return hue, (high - low) / high
+
+
+def to_srgb(linear):
+    return linear * 12.92 if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055
+
+
+def distance_from_ball_hue(hue):
+    return min(abs(hue - 38.8), 360 - abs(hue - 38.8))
+
+
+# Left out of the margin rule below: see DELIBERATELY_BALL_COLOURED.
+ACCENTS = DELIBERATELY_BALL_COLOURED
+
+
+@pytest.mark.parametrize("name", sorted(stadium.MATERIALS))
+def test_stadium_colours_keep_a_margin_from_the_detector(name):
+    # The court's rule: anything within 40 degrees of the ball's hue must be clearly unsaturated.
+    hue, saturation = hue_and_saturation(stadium.MATERIALS[name])
+    if name in ACCENTS:
+        return  # deliberately inside the band
+    distance = distance_from_ball_hue(hue)
     assert distance >= 40 or saturation <= 0.3, f"{name}: hue {hue:.0f}, saturation {saturation:.2f}"
+
+
+def test_the_orange_seats_are_knicks_orange_and_read_as_the_ball():
+    """Known and deliberate (#61, #62). If this starts failing, the detector or the colour changed."""
+    shown = [to_srgb(c) for c in stadium.MATERIALS["seat_orange"]]
+    assert [round(255 * c) for c in shown] == pytest.approx([0xF4, 0x83, 0x28], abs=1)
+    hue, _ = hue_and_saturation(shown)
+    assert distance_from_ball_hue(hue) < 25
+    assert find_ball(np.full((480, 640, 3), [round(255 * c) for c in shown], dtype=np.uint8)) is not None
+
+
+def test_the_right_sideline_stand_has_no_orange():
+    """Orange is on the baseline and left (+y) stands only; the right (-y) one is blue and white."""
+    orange = [b for b in stadium.boxes() if b.material == "seat_orange"]
+    assert orange
+    sideline = [b for b in orange if b.low[0] > stadium.BASELINE_FRONT_X]
+    baseline = [b for b in orange if b.low[0] <= stadium.BASELINE_FRONT_X]
+    assert sideline and all(b.low[1] > 0 for b in sideline)
+    assert baseline and all(b.high[0] <= stadium.BASELINE_FRONT_X for b in baseline)
+    right = [b for b in stadium.boxes() if b.high[1] < 0 and b.low[0] > stadium.BASELINE_FRONT_X]
+    assert right and {b.material for b in right if b.part in ("bench", "back")} == {"seat", "seat_white"}
+
+
+@pytest.mark.parametrize("side, colours", [
+    ("left", ["seat", "seat_orange"]),      # +y: Knicks blue and orange
+    ("right", ["seat", "seat_white"]),      # -y: Knicks blue and white
+])
+def test_each_sideline_stand_alternates_its_own_colours(side, colours):
+    benches = {}
+    for b in stadium.boxes():
+        on_side = b.low[1] > 0 if side == "left" else b.high[1] < 0
+        if b.part == "bench" and on_side and b.low[0] > stadium.BASELINE_FRONT_X:
+            benches.setdefault(round(b.low[2], 3), set()).add(b.material)
+    rows = [benches[z] for z in sorted(benches)]
+    assert len(rows) == stadium.ROWS
+    assert rows == [{colours[i % 2]} for i in range(len(rows))]
 
 
 def test_a_crowd_frame_has_no_ball_in_it():
     """A frame filled with fans' heads and jerseys, as the far stands look in a wide camera."""
     rng = np.random.default_rng(0)
     frame = np.zeros((480, 640, 3), dtype=np.uint8)
-    names = list(stadium.JERSEYS) + list(stadium.SKINS) + ["seat", "concrete"]
+    names = list(stadium.JERSEYS) + list(stadium.SKINS) + ["seat", "seat_orange", "seat_white", "concrete"]
     for y in range(0, 480, 16):
         for x in range(0, 640, 16):
             frame[y:y + 16, x:x + 16] = [round(255 * c) for c in stadium.MATERIALS[names[rng.integers(len(names))]]]
