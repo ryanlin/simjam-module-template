@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import weakref
 from typing import TYPE_CHECKING, Sequence
 
 import numpy as np
@@ -104,14 +105,42 @@ def find_ball(
     return float(columns.mean()), float(rows.mean()), math.sqrt(count / math.pi)
 
 
-_COLOUR_ONLY: set = set()  # ids of cameras found to have no source named "color"
+# Cameras found to have no source named "color". Held weakly: a camera that is
+# rebuilt on reconfigure is a new object and is asked by name again, and a dead
+# camera's entry can't be mistaken for a new one that reuses its id.
+_UNNAMED_SOURCE: "weakref.WeakSet" = weakref.WeakSet()
+
+
+def _is_unnamed(camera) -> bool:
+    try:
+        return camera in _UNNAMED_SOURCE
+    except TypeError:  # not hashable or not weak-referenceable: just ask by name every time
+        return False
+
+
+def _remember_unnamed(camera) -> None:
+    try:
+        _UNNAMED_SOURCE.add(camera)
+    except TypeError:
+        pass
+
+
+def _pick_color(images):
+    """The colour picture among a camera's images: the one named "color", else
+    the only image, else the first that is not a depth map. None if there is none."""
+    named = next((image for image in images if image.name == "color"), None)
+    if named is not None:
+        return named
+    pictures = [image for image in images if "depth" not in (image.name or "").lower()]
+    return pictures[0] if pictures else None
 
 
 async def read_rgb_image(camera: Camera, *, timeout: float = 5.0) -> NDArray[np.uint8]:
-    """Read and decode the colour image from a Viam camera, RGB-D or colour only.
+    """Read and decode the named color image from a Viam RGB-D camera.
 
     Selecting the source explicitly avoids accidentally decoding the depth
     image. Viam's Pillow helper handles JPEG, PNG, and its native RGBA format.
+    A colour-only camera whose single image has another name is read too.
     Missing or undecodable color images raise ValueError; an expired camera
     read raises asyncio.TimeoutError. Camera metadata is not used as a clock.
     """
@@ -122,22 +151,23 @@ async def read_rgb_image(camera: Camera, *, timeout: float = 5.0) -> NDArray[np.
     from viam.media.utils.pil import viam_to_pil_image
 
     color_image = None
-    key = id(camera)
-    if key not in _COLOUR_ONLY:
+    if not _is_unnamed(camera):
         images, _ = await asyncio.wait_for(
             camera.get_images(filter_source_names=["color"]), timeout=timeout
         )
         color_image = next((image for image in images if image.name == "color"), None)
     if color_image is None:
-        # A colour-only camera (no depth) names its one image after itself, not "color".
-        # Remember that, so later reads of it take a single call.
+        # A colour-only camera has one image and may not call it "color": asking
+        # for that name returns nothing. Ask for everything and take the picture.
         images, _ = await asyncio.wait_for(camera.get_images(), timeout=timeout)
-        color_image = next(
-            (image for image in images if image.name != "depth" and "dep" not in str(image.mime_type).lower()), None
-        )
+        color_image = _pick_color(images)
         if color_image is None:
             raise ValueError("camera returned no color image")
-        _COLOUR_ONLY.add(key)
+        if color_image.name != "color":
+            # Skip the wasted first call next time. A camera that does have a
+            # "color" source and only missed once keeps being asked for it by
+            # name, so its depth map is not fetched on every read from then on.
+            _remember_unnamed(camera)
 
     try:
         with viam_to_pil_image(color_image) as decoded:

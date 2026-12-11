@@ -68,7 +68,7 @@ class Params:
     ball: str = "ball"
     track: bool = True
     switch: bool = True
-    layup: bool = True
+    layup: bool = False
     play: str = "layup"   # "layup" (with `layup` on), or "fast_break"
     hoop: Optional[Sequence[float]] = None
     lose_after_s: float = LOSE_AFTER_S

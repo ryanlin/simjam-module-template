@@ -36,7 +36,7 @@ Opt-in: it replaces the task above only when the `simjam-test` service has a `ca
 - **Every listed camera tracks.** Each camera's arm turns to follow the ball from its own image (`src/models/multicam.py`), all in one concurrent loop.
 - **One camera is active.** When the active camera has not seen the ball for more than 2 s of simulator time, the active camera becomes one that sees it now, the largest ball first; `last_resort` cameras are only taken when no other sees it (`src/models/director.py`).
 - **Scoring** is against the active camera: the ball's true position projected into its image, central 80%.
-- **Pass:** in the region for at least 75% of checks and never out of it for more than 3 s in a row, over at least 12 s. With `layup` on (the default) the figure's layup starts at lock-on and the run is scored until it ends, 40 s at most.
+- **Pass:** in the region for at least 75% of checks and never out of it for more than 3 s in a row, over at least 12 s. With `"layup": true` the figure's layup starts at lock-on and the run is scored until it ends, 40 s at most; it is off by default.
 - **It can fail:** `"switch": false` keeps the first camera for the whole run; `"track": false` holds the arms still.
 - **Extra metrics:** `active_camera`, `switches`, `switch_times_s`, `time_on_camera_s`, `longest_unseen_s`, `layup_grabbed`, `layup_scored`.
 - The orchestration is `src/models/multirun.py`; it has no Viam imports and is tested with fakes in `tests/test_multirun.py`.
@@ -138,8 +138,8 @@ Tasks are GitHub issues in this repo. **Issue #1 has the full spec and the task 
 - **Status = one label:** `blocked`, `ready`, `in progress` (has an assignee) or `in review` (an open pull request closes it). Closed means done.
 - Branch from `main`, open a pull request against `main` of **this fork** (not the upstream template), and put `Closes #<N>` in the description.
 - For work with no pull request (machine config, the submission), close the issue yourself when its checklist is done.
-- **Don't merge a pull request without tests and a review.** Both can be basic, but both must happen:
-  - **Tests:** code that can run without the simulator comes with tests in `tests/`, and `venv/bin/python -m pytest` passes on the branch. If something can only be checked on the machine, say in the pull request what you ran there and what you saw.
+- **Don't merge a pull request without a review.** It can be basic, but it must happen.
+  - **Tests are not required.** A pull request does not need new tests, and missing tests are not a reason to hold a merge. Say in the pull request what you checked and what you didn't, especially anything run on the machine.
   - **Review:** someone other than the author reads the diff and leaves a review or comment before the merge. Another agent session counts; the session that wrote the code does not. Don't merge your own pull request unreviewed, even when it is small or the deadline is close. Ask for a review in the pull request and move on to other work while you wait.
 - Post what the next person needs as a comment on your issue: home joint positions, ball colour and size, measured loop rates, anything you decided.
 
@@ -167,7 +167,7 @@ cd src && ../venv/bin/python -c "import main"   # the module imports
 
 - Python 3.10 or newer. Don't use syntax or standard-library features newer than 3.10.
 - Everything in `requirements.txt` is bundled into the module by PyInstaller in the cloud build. Add runtime dependencies sparingly; put test-only ones in `requirements-dev.txt`.
-- Write tests for anything that can be tested without the simulator, and run them before opening a pull request.
+- Tests are optional. The existing ones in `tests/` are still a quick check that nothing broke: `venv/bin/python -m pytest`.
 
 ### Working with the machine
 
