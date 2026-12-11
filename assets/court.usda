@@ -79,6 +79,7 @@ def Xform "court"
                 uniform token info:id = "UsdPreviewSurface"
                 color3f inputs:diffuseColor = (0.88, 0.91, 0.94)
                 float inputs:roughness = 0.3
+                float inputs:opacity = 0.35
                 token outputs:surface
             }
         }
@@ -1571,6 +1572,7 @@ def Xform "court"
         rel material:binding = </court/materials/glass>
         point3f[] points = [(13.1064, -0.9144, 2.8956), (13.1364, -0.9144, 2.8956), (13.1364, 0.9144, 2.8956), (13.1064, 0.9144, 2.8956), (13.1064, -0.9144, 3.9624), (13.1364, -0.9144, 3.9624), (13.1364, 0.9144, 3.9624), (13.1064, 0.9144, 3.9624)]
         color3f[] primvars:displayColor = [(0.88, 0.91, 0.94)]
+        float[] primvars:displayOpacity = [0.35]
         uniform token subdivisionScheme = "none"
     }
 
@@ -1585,6 +1587,7 @@ def Xform "court"
         rel material:binding = </court/materials/glass>
         point3f[] points = [(-13.1064, 0.9144, 2.8956), (-13.1364, 0.9144, 2.8956), (-13.1364, -0.9144, 2.8956), (-13.1064, -0.9144, 2.8956), (-13.1064, 0.9144, 3.9624), (-13.1364, 0.9144, 3.9624), (-13.1364, -0.9144, 3.9624), (-13.1064, -0.9144, 3.9624)]
         color3f[] primvars:displayColor = [(0.88, 0.91, 0.94)]
+        float[] primvars:displayOpacity = [0.35]
         uniform token subdivisionScheme = "none"
     }
 
