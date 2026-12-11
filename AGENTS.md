@@ -63,6 +63,46 @@ Judges send these to the `simjam-test` service:
 | Is it fun or interesting? | 15 |
 | Does it run efficiently? | 10 |
 
+## The fast break (#36): what `team-green` runs now
+
+This replaces the bouncing ball as the judged scene. The bouncing-ball code, asset and config are still in the repo, unused: `assets/ball.usda`, the `brunson` and `layup` shows in `src/models/brunson.py`, and `machine-configs/isaac-bounce.json` (the old scene, which the older tests still check).
+
+**The play.** The Brunson figure starts at centre court with the ball by his hand, runs to the near basket, jumps, and puts the ball through the rim. It then drops to the floor.
+
+**How it moves.** A full update of the old six-cube figure takes about 0.5 s on the machine (one `set_prop_pose` per simulator loop, and the court scene runs at about 0.6x real time), so nothing can be animated by moving cubes. Instead:
+
+- The figure is one `usd` prop, `brunson` (`assets/brunson.usda`): six boxes in a single rigid body with no gravity and no colliders.
+- The ball is `assets/fastbreak_ball.usda`: the regulation ball with no gravity.
+- Both are authored with the same launch velocity, 3 m/s toward the basket. Physics carries them down the court with no commands.
+- **A world `reset` is what starts the run**, because it restores launch velocities. `park_props` pins both at their spawn poses with zero velocity; with no gravity they stay there.
+- Only the stop at the take-off point, the jump, the shot arc and the ball's fall are `set_prop_pose` moves: about 20 commands in all (`FastBreak` in `src/models/brunson.py`).
+
+**The commands.**
+
+| Command | What it does |
+| --- | --- |
+| `reset` | World reset, then pins the figure and ball at centre court (when the service has `"play": "fast_break"`) |
+| `run` | Launches the play, then every camera in `cameras` follows the ball. Scoring starts when the active camera locks on and lasts until the play ends. Passes only if the ball stayed in frame **and** he scored. |
+| `fast_break` | The play alone, with no cameras or scoring |
+
+**Service attributes on the machine:** `"play": "fast_break"`, `cameras` (wrist-cam on pick-arm, sky-cam on sky-arm, each with `base_m`), `acquire_s` 8, `window_s` 6, `lose_after_s` 0.4, `min_fraction` 0.7, `max_gap_s` 1.2, `min_loop_hz` 1.5.
+
+**Measured on the machine, inside the module, two cameras:**
+
+| | In frame | Longest gap | Result |
+| --- | --- | --- | --- |
+| Tracking and switching on | 90%, 76%, 95% | 0.3 to 0.9 s | passes |
+| `"track": false` | 68% | 2.1 s | fails |
+| `"switch": false` | 77%, 73% | 0.7, 1.7 s | one pass, one fail |
+
+The loop runs at about 2.2 Hz with two cameras, and under 1 Hz with all five, which is why only two are listed.
+
+**Things that were wrong and are fixed here:**
+
+- An arm reports its end pose from its own base, not the world. Scoring a camera on any arm but `pick-arm` needs the arm's base position: the `base_m` key of each `cameras` entry.
+- A colour-only camera names its image after itself, not `color`. `detect.read_rgb_image` now reads either.
+- The wrist camera could tilt only 25 degrees; the shot needs about 50. `TILT_RANGE_DEG` is 60 and `TILT_GAIN` 0.8.
+
 ## Where things are
 
 | Path | What it is | Issue |
@@ -71,6 +111,9 @@ Judges send these to the `simjam-test` service:
 | `src/models/simjam_test.py` | The service: `reset`, `run_task`, DoCommand handling | #7 |
 | `src/models/scoring.py` | Pass/fail and metrics from samples. Pure Python. | #4 |
 | `src/models/detect.py` | Find the ball in a camera image | #5 |
+| `scripts/fastbreak_live.py`, `scripts/multi_live.py` | Run the fast break, or the whole multi-camera run, against the live machine from a laptop | #36 |
+| `assets/brunson.usda`, `assets/fastbreak_ball.usda` | The one-piece figure and the no-gravity ball the fast break uses | #36 |
+| `machine-configs/isaac-bounce.json` | The bouncing-ball scene, kept but not on the machine | #36 |
 | `src/models/track.py` | Turns ball sightings into joint targets for the arm | #6 |
 | `src/models/camera_pose.py` | Converts the ball's world position into the wrist camera's frame, for scoring | #7 |
 | `scripts/track_live.py` | Runs the service's code against the live machine from a laptop, for tuning | #6 |
