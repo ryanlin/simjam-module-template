@@ -177,3 +177,10 @@ references, other props, cameras, lighting, modules, and director camera.
 Review the diff against a fresh live config before applying it. Deploy the
 new module code before selecting the new play. Follow AGENTS.md's independent
 review, release ownership, and shared-machine coordination requirements.
+
+The live adapter expands horizontal spacing by 2.2 to fit full-size players
+on the regulation court. The 3-on-3 tracker uses the approved ball's red-orange
+hue so the six figures' skin does not pull its centroid. Other play modes keep
+the original detector defaults. Preparation selects wrist-cam and sky-cam when
+both are available, keeping the other camera/arm components configured while
+avoiding the read latency of baseline rigs aimed toward half court.

@@ -107,6 +107,15 @@ def find_ball(
     return float(columns.mean()), float(rows.mean()), math.sqrt(count / math.pi)
 
 
+def find_three_on_three_ball(image):
+    """Use the approved red-orange ball's hue, excluding tan skin and red kits.
+
+    Keep the legacy detector defaults for the original scene and callers.
+    The new scene has six figures, so skin must not pull the ball centroid.
+    """
+    return find_ball(image, color=(250, 75, 14), tolerance=7.0)
+
+
 # Cameras found to have no source named "color". Held weakly: a camera that is
 # rebuilt on reconfigure is a new object and is asked by name again, and a dead
 # camera's entry can't be mistaken for a new one that reuses its id.

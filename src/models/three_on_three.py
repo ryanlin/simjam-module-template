@@ -18,6 +18,7 @@ NAMES = {"player-a": "blue-1", "player-b": "brunson", "player-c": "blue-3",
          "basketball": "ball"}
 # Stretch the choreography for the simulator's relatively slow pose RPCs.
 TIME_SCALE = 3.0
+COURT_SPACING = 2.2
 BOUNDARIES = (PASS_START_S, PASS_END_S, GATHER_S, SHOT_START_S, SHOT_END_S, LAND_S, DURATION_S)
 
 
@@ -32,10 +33,10 @@ def positions_at(t, hoop=(2.2, 0.0, 3.05), ball="ball"):
     for name, pose in frame.poses.items():
         x, y, z = pose.position
         target = ball if name == "basketball" else NAMES[name]
-        position = [hoop[0] + 3.94 - x, hoop[1] - y, z]
+        position = [hoop[0] + (3.94 - x) * COURT_SPACING, hoop[1] - y * COURT_SPACING, z]
         if name == "basketball":
             position[0] -= 0.22 * hand_weight
-            position[1] -= 0.49 * hand_weight
+            position[1] -= (0.2 * COURT_SPACING + 0.29) * hand_weight
             if t < SHOT_END_S:
                 position[2] += (hoop[2] - 2.22) * flight
             else:

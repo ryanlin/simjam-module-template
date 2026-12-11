@@ -336,3 +336,12 @@ def test_three_on_three_red_jerseys_do_not_shift_ball(red):
     u, v, _ = find_ball(image)
     assert (u, v) == pytest.approx((180, 220), abs=0.5)
     assert find_ball(scene((440, 300, 100, red))) is None
+
+
+@pytest.mark.parametrize("skin", [(170, 125, 90), (145, 110, 80), (215, 161, 121)])
+def test_three_on_three_profile_ignores_six_figures_skin(skin):
+    from models.detect import find_three_on_three_ball
+    image = scene((180, 220, 24, (250, 75, 14)), (440, 300, 100, skin), (100, 400, 45, (173, 9, 14)))
+    u, v, _ = find_three_on_three_ball(image)
+    assert (u, v) == pytest.approx((180, 220), abs=0.5)
+    assert find_three_on_three_ball(scene((440, 300, 100, skin))) is None
