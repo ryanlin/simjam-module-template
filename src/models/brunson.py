@@ -52,9 +52,9 @@ TORSO = "brunson_torso"
 HAND_ARM = "brunson_arm_r"  # the ball is held under this arm
 
 ARM_HALF_LENGTH_M = 0.30  # brunson_arm_r is 0.6 m long (#13)
-BALL_RADIUS_M = 0.06      # the ball from #3
+BALL_RADIUS_M = 0.119     # a regulation basketball (#24)
 
-APPROACH_X_M = 1.80     # torso x to walk to; the ball's line is x = 1.5, so his front stays 0.13 m clear
+APPROACH_X_M = 1.80     # torso x to walk to; the ball's line is x = 1.5, so his front stays 0.07 m clear
 CARRY_DY_M = 0.50       # how far he carries the ball sideways (+y); walls are at y = +-1.1
 WALK_SPEED_M_S = 0.5
 CARRY_SPEED_M_S = 0.35

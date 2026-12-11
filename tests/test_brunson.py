@@ -50,7 +50,7 @@ def test_shifted_moves_every_part():
 
 
 def test_ball_is_held_under_the_arm():
-    assert hand_position((1.8, -0.29, 1.28)) == pytest.approx((1.8, -0.29, 0.92))
+    assert hand_position((1.8, -0.29, 1.28)) == pytest.approx((1.8, -0.29, 0.861))  # 0.30 m of arm, 0.119 m of ball
 
 
 def test_can_grab_needs_the_ball_beside_the_hand_and_high_enough():
