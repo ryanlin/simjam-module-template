@@ -23,7 +23,7 @@ def test_cameras_and_their_arms_become_dependencies_once_each():
         {"camera": "baseline-cam-left", "arm": "baseline-arm-left"},
         {"camera": "sky-cam", "last_resort": True},
     ]))
-    assert required == ["sim-world", "pick-arm", "wrist-cam", "baseline-arm-left", "baseline-cam-left", "sky-cam"]
+    assert required == ["sim-world", "pick-arm", "wrist-cam", "baseline-cam-left", "baseline-arm-left", "sky-cam"]
 
 
 def test_a_camera_can_be_given_as_just_its_name():
