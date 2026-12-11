@@ -3,7 +3,7 @@
 On a regulation basketball court in Isaac Sim, a blocky Jalen Brunson dribbles the ball from centre court to the basket, gathers it, jumps and puts it through the rim. Four UR5e arms carry cameras: one at court level behind the baseline, one on a tower above it, and one on a stand at each sideline, in front of the crowd. Each finds the ball in its own image and turns to follow it, and the "active" camera changes when the one in use loses the ball. A run passes when the active camera kept the ball in the central part of its image through the play and he scored. The check uses the simulator's true ball position, so the cameras cannot mark their own work.
 
 - Simulator: Isaac Sim in the cloud
-- Module: `hackathons:sim-lab-green` (version `0.0.6`; the dribble is on `main` and goes out with the next release, until then he carries the ball)
+- Module: `hackathons:sim-lab-green` (version `0.0.7`)
 - Team: Team Green ([@ryanlin](https://github.com/ryanlin), [@krizhan](https://github.com/krizhan), [@RaufBairamov97](https://github.com/RaufBairamov97))
 - Video: none yet
 
@@ -157,7 +157,7 @@ A camera that nobody has read for 2 seconds stops rendering (`camera_idle_sec` o
 - **The figure is not at centre court, or is gone.** Send `reset`. A world reset by itself (the `sim-world` card's own `reset`) launches him: he and the ball glide down the court and keep going. The service's `reset` pins them in place.
 - **A config save in the middle of a run.** Saving resets the scene and the run fails. Send `reset` and `run` again.
 - **The machine went offline.** The simulation stopped after 60 idle minutes. Restart it from the machine's page.
-- **Passes most of the time, not every time.** The cameras get about two looks a second, and the shot is the hard part. On version `0.0.6` with four cameras it passed 10 times in 11 on our machine, between 85% and 100% in frame.
+- **Passes most of the time, not every time.** The cameras get about two looks a second, and the shot is the hard part. With four cameras it passed 10 times in 11 on version `0.0.6` and 3 times in 3 on `0.0.7`, between 76% and 100% in frame.
 - **Watching many cameras at once slows everything.** Each open camera stream is rendered. With all six streams open in the app our loop dropped to between 1.1 and 1.9 Hz, and below 1.5 the run fails as `not enough samples`. Close the camera cards you don't need before sending `run`.
 
 ## How it works
