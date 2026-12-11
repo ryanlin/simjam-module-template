@@ -1,0 +1,161 @@
+#usda 1.0
+(
+    defaultPrim = "Asset"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+# Procedurally authored for the basketball demo; Apache-2.0.
+def Xform "Asset"
+{
+    def Cube "Jersey"
+    {
+        double3 xformOp:translate = (0, 0, 1.12)
+        double3 xformOp:scale = (0.24, 0.43, 0.51)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.025, 0.16, 0.62)]
+        double size = 1
+    }
+    def Cube "Shorts"
+    {
+        double3 xformOp:translate = (0, 0, 0.8)
+        double3 xformOp:scale = (0.25, 0.44, 0.23)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.025, 0.16, 0.62)]
+        double size = 1
+    }
+    def Sphere "Head"
+    {
+        double3 xformOp:translate = (0, 0, 1.56)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.48, 0.28, 0.17)]
+        double radius = 0.145
+    }
+    def Capsule "Neck"
+    {
+        double3 xformOp:translate = (0, 0, 1.38)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.48, 0.28, 0.17)]
+        double radius = 0.065
+        double height = 0.08
+        uniform token axis = "Z"
+    }
+    def Sphere "LeftEye"
+    {
+        double3 xformOp:translate = (0.136, -0.055, 1.59)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.04, 0.045, 0.06)]
+        double radius = 0.018
+    }
+    def Sphere "RightEye"
+    {
+        double3 xformOp:translate = (0.136, 0.055, 1.59)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.04, 0.045, 0.06)]
+        double radius = 0.018
+    }
+    def Cube "JerseyNumber"
+    {
+        double3 xformOp:translate = (0.126, 0, 1.13)
+        double3 xformOp:scale = (0.008, 0.035, 0.18)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.94, 0.94, 0.92)]
+        double size = 1
+    }
+    def Capsule "LeftLeg"
+    {
+        double3 xformOp:translate = (0, -0.15, 0.43)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.48, 0.28, 0.17)]
+        double radius = 0.07
+        double height = 0.43
+        uniform token axis = "Z"
+    }
+    def Cube "LeftSock"
+    {
+        double3 xformOp:translate = (0, -0.15, 0.17)
+        double3 xformOp:scale = (0.14, 0.14, 0.16)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.94, 0.94, 0.92)]
+        double size = 1
+    }
+    def Cube "LeftShoe"
+    {
+        double3 xformOp:translate = (0.055, -0.15, 0.055)
+        double3 xformOp:scale = (0.28, 0.17, 0.11)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.04, 0.045, 0.06)]
+        double size = 1
+    }
+    def Capsule "RightLeg"
+    {
+        double3 xformOp:translate = (0, 0.15, 0.43)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.48, 0.28, 0.17)]
+        double radius = 0.07
+        double height = 0.43
+        uniform token axis = "Z"
+    }
+    def Cube "RightSock"
+    {
+        double3 xformOp:translate = (0, 0.15, 0.17)
+        double3 xformOp:scale = (0.14, 0.14, 0.16)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.94, 0.94, 0.92)]
+        double size = 1
+    }
+    def Cube "RightShoe"
+    {
+        double3 xformOp:translate = (0.055, 0.15, 0.055)
+        double3 xformOp:scale = (0.28, 0.17, 0.11)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        color3f[] primvars:displayColor = [(0.04, 0.045, 0.06)]
+        double size = 1
+    }
+    def Sphere "LeftShoulder"
+    {
+        double3 xformOp:translate = (0, -0.3, 1.29)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.025, 0.16, 0.62)]
+        double radius = 0.085
+    }
+    def Capsule "LeftArm"
+    {
+        double3 xformOp:translate = (0.02, -0.3, 1.06)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.48, 0.28, 0.17)]
+        double radius = 0.06
+        double height = 0.31
+        uniform token axis = "Z"
+    }
+    def Sphere "LeftHand"
+    {
+        double3 xformOp:translate = (0.02, -0.3, 0.86)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.48, 0.28, 0.17)]
+        double radius = 0.07
+    }
+    def Sphere "RightShoulder"
+    {
+        double3 xformOp:translate = (0, 0.3, 1.29)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.025, 0.16, 0.62)]
+        double radius = 0.085
+    }
+    def Capsule "RightArm"
+    {
+        double3 xformOp:translate = (0.02, 0.3, 1.06)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.48, 0.28, 0.17)]
+        double radius = 0.06
+        double height = 0.31
+        uniform token axis = "Z"
+    }
+    def Sphere "RightHand"
+    {
+        double3 xformOp:translate = (0.02, 0.3, 0.86)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        color3f[] primvars:displayColor = [(0.48, 0.28, 0.17)]
+        double radius = 0.07
+    }
+}
