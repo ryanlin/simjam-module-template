@@ -1,7 +1,7 @@
 #usda 1.0
 (
     defaultPrim = "ball"
-    doc = "Bouncy ball for the sim-lab-green Sim Jam entry. Hand-written; Apache-2.0."
+    doc = "Bouncy ball, the size and weight of a regulation basketball, for the sim-lab-green Sim Jam entry. Hand-written; Apache-2.0."
     metersPerUnit = 1
     upAxis = "Z"
 )
@@ -10,7 +10,8 @@ def Xform "ball" (
     prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
 )
 {
-    float physics:mass = 0.06
+    # A size 7 basketball: 29.5 in around (radius 0.119 m), 0.62 kg.
+    float physics:mass = 0.62
     # Sideways launch, so the path is wider than the wrist camera's view.
     vector3f physics:velocity = (0, 0.6, 0)
 
@@ -18,8 +19,8 @@ def Xform "ball" (
         prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
     )
     {
-        double radius = 0.06
-        float3[] extent = [(-0.06, -0.06, -0.06), (0.06, 0.06, 0.06)]
+        double radius = 0.119
+        float3[] extent = [(-0.119, -0.119, -0.119), (0.119, 0.119, 0.119)]
         color3f[] primvars:displayColor = [(1, 0.3, 0)]
         rel material:binding = </ball/orange>
         rel material:binding:physics = </ball/bouncy>
