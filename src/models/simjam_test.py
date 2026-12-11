@@ -347,4 +347,6 @@ class SimJamTest(Generic, EasyResource):
             return await self.detect_ball(timeout=timeout)
         if cmd == "brunson":
             return await brunson.Show(self.world, self.ball).run()
-        raise ValueError(f"Unknown command {cmd!r}. Use reset, run, status, detect or brunson.")
+        if cmd == "layup":
+            return await brunson.Layup(self.world, self.ball).run()
+        raise ValueError(f"Unknown command {cmd!r}. Use reset, run, status, detect, brunson or layup.")
