@@ -13,12 +13,20 @@ The stands start beyond the court's apron, the camera stands and towers and
 every arm's reach; tests/test_stadium.py checks that against the machine config.
 
 Colours keep away from the ball detector (src/models/detect.py), which takes
-any saturated pixel within 25 degrees of orange (hue about 14 to 64 degrees).
-The stands are Knicks royal blue and orange: seats in alternating rows on
-black steps. The orange is a red-orange, about 5 degrees on screen, so the
-detector never takes it for the ball; true Knicks orange (#F58426, 26
-degrees) would pull every tracking camera off the ball. Fans wear Knicks blue,
-white, silver and black, and skin tones are kept unsaturated.
+any saturated pixel within 25 degrees of orange (hue about 14 to 64 degrees),
+with one deliberate exception: the orange seats.
+
+The stands are in Knicks colours on black steps, in alternating rows: blue and
+orange behind the baseline and along the left sideline (+y), blue and white
+along the right sideline (-y). The orange is true Knicks orange (#F48328 on
+screen, hue 27 degrees), which the detector does take for the ball. That is
+the owner's decision (pull request #61): judges want to see the task both pass
+and fail, so a camera that looks at the orange seats may lose the ball, while
+one that looks at the blue and white stand has nothing to confuse it. Making
+the tracking cope with the orange seats is left for later (issue #62).
+
+Fans wear Knicks blue, white, silver and black, and skin tones are kept
+unsaturated.
 
 Everything of one colour is merged into one mesh, so the file has a handful of
 meshes however many fans there are. A fixed seed picks who sits where, so the
@@ -69,7 +77,7 @@ ARM_HALF_WIDTH = 0.04
 
 # name -> diffuse RGB, linear 0..1. Matte, so nothing mirrors the orange ball.
 # Knicks blue is #006BB6 and silver #BEC0C2 on screen; these are their linear values.
-# Knicks orange is left out on purpose: the detector would see it as the ball.
+# seat_orange is inside the detector's band on purpose; see the note at the top.
 MATERIALS: Dict[str, Tuple[float, float, float]] = {
     "concrete": (0.03, 0.03, 0.035),       # black steps
     "seat": (0.0012, 0.1441, 0.4564),      # Knicks blue, #046AB4 on screen

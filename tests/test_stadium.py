@@ -206,7 +206,14 @@ def test_the_file_opens_as_usd():
 
 # --- colours ---------------------------------------------------------------------
 
-@pytest.mark.parametrize("name", sorted(stadium.MATERIALS))
+# Deliberately inside the detector's band: true Knicks orange on the baseline and
+# left (+y) stands, so a camera looking at them can lose the ball and the task can be
+# shown failing as well as passing (owner's decision, pull request #61). Making the
+# tracking cope with it is issue #62.
+DELIBERATELY_BALL_COLOURED = {"seat_orange"}
+
+
+@pytest.mark.parametrize("name", sorted(set(stadium.MATERIALS) - DELIBERATELY_BALL_COLOURED))
 @pytest.mark.parametrize("brightness", [0.4, 0.6, 1.0, 1.5, 2.0])
 def test_no_stadium_colour_reads_as_the_ball(name, brightness):
     rgb = [min(255, round(255 * c * brightness)) for c in stadium.MATERIALS[name]]
@@ -235,10 +242,8 @@ def distance_from_ball_hue(hue):
     return min(abs(hue - 38.8), 360 - abs(hue - 38.8))
 
 
-# The one colour allowed nearer the ball's hue than the court's 40-degree rule: the
-# Knicks-orange seat rows, a red-orange kept 30 degrees or more from the ball's hue
-# (and so 5 or more outside the detector's 25) as it shows on screen, at any brightness.
-ACCENTS = {"seat_orange"}
+# Left out of the margin rule below: see DELIBERATELY_BALL_COLOURED.
+ACCENTS = DELIBERATELY_BALL_COLOURED
 
 
 @pytest.mark.parametrize("name", sorted(stadium.MATERIALS))
@@ -246,21 +251,30 @@ def test_stadium_colours_keep_a_margin_from_the_detector(name):
     # The court's rule: anything within 40 degrees of the ball's hue must be clearly unsaturated.
     hue, saturation = hue_and_saturation(stadium.MATERIALS[name])
     if name in ACCENTS:
-        return  # checked on screen below
+        return  # deliberately inside the band
     distance = distance_from_ball_hue(hue)
     assert distance >= 40 or saturation <= 0.3, f"{name}: hue {hue:.0f}, saturation {saturation:.2f}"
 
 
-@pytest.mark.parametrize("name", sorted(ACCENTS))
-@pytest.mark.parametrize("brightness", [0.4, 0.6, 1.0, 1.5, 2.0, 3.0])
-def test_the_orange_seats_stay_clear_of_the_detector_on_screen(name, brightness):
-    """Lighting that clips red pushes a red-orange toward yellow; it must still stay clear."""
-    shown = [to_srgb(min(1.0, c * brightness)) for c in stadium.MATERIALS[name]]
-    hue, saturation = hue_and_saturation(shown)
-    assert saturation > 0.6, "it should still read as orange"
-    assert distance_from_ball_hue(hue) >= 30, f"{name} at {brightness}x shows at hue {hue:.1f}"
-    rgb = [round(255 * c) for c in shown]
-    assert find_ball(np.full((480, 640, 3), rgb, dtype=np.uint8)) is None
+def test_the_orange_seats_are_knicks_orange_and_read_as_the_ball():
+    """Known and deliberate (#61, #62). If this starts failing, the detector or the colour changed."""
+    shown = [to_srgb(c) for c in stadium.MATERIALS["seat_orange"]]
+    assert [round(255 * c) for c in shown] == pytest.approx([0xF4, 0x83, 0x28], abs=1)
+    hue, _ = hue_and_saturation(shown)
+    assert distance_from_ball_hue(hue) < 25
+    assert find_ball(np.full((480, 640, 3), [round(255 * c) for c in shown], dtype=np.uint8)) is not None
+
+
+def test_the_right_sideline_stand_has_no_orange():
+    """Orange is on the baseline and left (+y) stands only; the right (-y) one is blue and white."""
+    orange = [b for b in stadium.boxes() if b.material == "seat_orange"]
+    assert orange
+    sideline = [b for b in orange if b.low[0] > stadium.BASELINE_FRONT_X]
+    baseline = [b for b in orange if b.low[0] <= stadium.BASELINE_FRONT_X]
+    assert sideline and all(b.low[1] > 0 for b in sideline)
+    assert baseline and all(b.high[0] <= stadium.BASELINE_FRONT_X for b in baseline)
+    right = [b for b in stadium.boxes() if b.high[1] < 0 and b.low[0] > stadium.BASELINE_FRONT_X]
+    assert right and {b.material for b in right if b.part in ("bench", "back")} == {"seat", "seat_white"}
 
 
 @pytest.mark.parametrize("side, colours", [
