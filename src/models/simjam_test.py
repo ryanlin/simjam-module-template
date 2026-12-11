@@ -6,6 +6,9 @@ Judges and the Sim Jam check script send this service three DoCommands:
     {"command": "run"}     -> {"passed": true, "summary": "<one line>", "metrics": {...}}
     {"command": "status"}  -> the last run's result
 
+The read-only {"command": "detect"} command reports the ball in the current
+wrist-camera image without resetting the world or moving the arm.
+
 Write your task in `run_task`, and anything your scene needs before a run in
 `reset`. Add attributes and dependencies as your scene needs them.
 """
@@ -14,6 +17,7 @@ import time
 from typing import ClassVar, Mapping, Optional, Sequence, Tuple
 
 from typing_extensions import Self
+from viam.components.camera import Camera
 from viam.components.generic import Generic as GenericComponent
 from viam.logging import getLogger
 from viam.proto.app.robot import ComponentConfig
@@ -24,6 +28,8 @@ from viam.resource.types import Model, ModelFamily
 from viam.services.generic import Generic
 from viam.utils import ValueTypes, struct_to_dict
 
+from models.detect import find_ball, read_rgb_image
+
 LOGGER = getLogger(__name__)
 
 
@@ -32,6 +38,7 @@ class SimJamTest(Generic, EasyResource):
     MODEL: ClassVar[Model] = Model(ModelFamily("hackathons", "sim-lab-green"), "simjam-test")
 
     world: GenericComponent
+    camera: Camera
     last_result: Optional[dict] = None
 
     @classmethod
@@ -45,17 +52,37 @@ class SimJamTest(Generic, EasyResource):
         """Check the attributes and return the names of the resources this service depends on.
 
         viam-server starts the required dependencies first and passes them to
-        `new` and `reconfigure`. TODO: add your arm, gripper, camera, ...
+        `new` and `reconfigure`. TODO: add the arm when tracking is wired.
         """
         attrs = struct_to_dict(config.attributes)
         world = str(attrs.get("world", "sim-world"))
-        return [world], []
+        camera = str(attrs.get("camera", "wrist-cam"))
+        return [world, camera], []
 
     def reconfigure(self, config: ComponentConfig, dependencies: Mapping[ResourceName, ResourceBase]) -> None:
         attrs = struct_to_dict(config.attributes)
         world = str(attrs.get("world", "sim-world"))
+        camera = str(attrs.get("camera", "wrist-cam"))
         self.world = dependencies[GenericComponent.get_resource_name(world)]
+        self.camera = dependencies[Camera.get_resource_name(camera)]
         # TODO: read your other attributes and dependencies here.
+
+    async def detect_ball(self, *, timeout: Optional[float] = None) -> dict:
+        """Detect once using the camera; this command does not move anything."""
+        rgb = await read_rgb_image(self.camera, timeout=5.0 if timeout is None else timeout)
+        ball = find_ball(rgb)
+        height, width = rgb.shape[:2]
+        u, v, radius = ball if ball is not None else (None, None, None)
+        return {
+            "found": ball is not None,
+            "u": u,
+            "v": v,
+            "radius_px": radius,
+            "offset_x_px": None if u is None else u - width / 2,
+            "offset_y_px": None if v is None else v - height / 2,
+            "image_width": width,
+            "image_height": height,
+        }
 
     async def reset(self) -> dict:
         """Put the scene back to its starting state."""
@@ -105,4 +132,6 @@ class SimJamTest(Generic, EasyResource):
             return await self.run()
         if cmd == "status":
             return await self.status()
-        raise ValueError(f"Unknown command {cmd!r}. Use reset, run or status.")
+        if cmd == "detect":
+            return await self.detect_ball(timeout=timeout)
+        raise ValueError(f"Unknown command {cmd!r}. Use reset, run, status or detect.")
