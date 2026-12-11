@@ -240,7 +240,7 @@ def test_the_whole_play_runs_jumps_scores_and_ends_where_it_should():
     assert world.position["ball"] == pytest.approx((HOOP[0], HOOP[1], b.BALL_RADIUS_M))
     assert any(prop == "ball" and position == pytest.approx(HOOP) for prop, position in world.placed)
     assert max(p[2] for prop, p in world.placed if prop == b.FB_FIGURE) == pytest.approx(b.FB_JUMP_HEIGHT_M)
-    assert result["updates"] < 70  # one ball placement per running sample; figure keeps gliding
+    assert result["updates"] < 70  # paired placements keep ball and figure together while running
     assert json.loads(json.dumps(result)) == result
 
 
@@ -250,6 +250,9 @@ def test_the_ball_stays_in_his_hand_until_the_top_of_the_jump():
     asyncio.run(show.run())
     figure_height = None
     for prop, position in world.placed:
+        # The running dribble and stationary gather precede the jump.
+        if figure_height is None and not (prop == b.FB_FIGURE and position[2] > 0):
+            continue
         if prop == b.FB_FIGURE:
             figure_height = position[2]
         elif figure_height is not None and position[2] <= b.FB_HAND_OFFSET_M[2] + b.FB_JUMP_HEIGHT_M + 1e-9:
@@ -344,7 +347,7 @@ def test_running_ball_dribbles_and_is_gathered_before_the_jump():
     assert len(running_ball) >= 10
     assert min(p[2] for p in running_ball) == pytest.approx(b.BALL_RADIUS_M)
     assert max(p[0] for p in running_ball) - min(p[0] for p in running_ball) > 5
-    assert not any(name == b.FB_FIGURE for name, _ in world.placed[:gather_index])
+    assert any(name == b.FB_FIGURE for name, _ in world.placed[:gather_index])
     _, at_jump = snapshots["jump"]
     assert at_jump["ball"] == pytest.approx(b.add(at_jump[b.FB_FIGURE], b.FB_HAND_OFFSET_M))
 
@@ -360,3 +363,24 @@ def test_dribble_uses_simulator_time_and_rejects_backwards_clock():
     world.do_command = command
     with pytest.raises(RuntimeError, match="backwards"):
         asyncio.run(play(world)[0].run())
+
+
+def test_command_latency_does_not_separate_running_ball_from_figure():
+    class LatentWorld(World):
+        async def do_command(self, command):
+            await self.sleep(0.1)
+            return await super().do_command(command)
+    world = LatentWorld()
+    running = []
+    show = b.FastBreak(world, sleep=world.sleep, clock=world.clock)
+    original = show._place
+    async def place(positions):
+        await original(positions)
+        if show.stage == "run":
+            feet, ball = world.position[b.FB_FIGURE], world.position["ball"]
+            running.append((feet, ball))
+            assert ball[:2] == pytest.approx(b.add(feet, b.FB_HAND_OFFSET_M)[:2])
+    show._place = place
+    result = asyncio.run(show.run())
+    assert result["scored"]
+    assert len(running) > 5
