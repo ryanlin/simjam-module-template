@@ -9,6 +9,10 @@ Judges and the Sim Jam check script send this service three DoCommands:
 The read-only {"command": "detect"} command reports the ball in the current
 wrist-camera image without resetting the world or moving the arm.
 
+The {"command": "brunson"} command is a show, not part of the judged task: the
+Jalen Brunson figure grabs the ball, carries it and lets go (models/brunson.py).
+Send reset afterwards, before run.
+
 The task: the arm turns its wrist camera to follow a bouncing ball. `run_task`
 first waits until the arm has locked on to the ball, then scores a fixed
 stretch of simulator time: at each check it asks the simulator where the ball
@@ -49,7 +53,7 @@ from viam.resource.types import Model, ModelFamily
 from viam.services.generic import Generic
 from viam.utils import ValueTypes, struct_to_dict
 
-from models import scoring, track
+from models import brunson, scoring, track
 from models.camera_pose import world_to_camera
 from models.detect import find_ball, read_rgb_image
 
@@ -130,6 +134,11 @@ class SimJamTest(Generic, EasyResource):
         # The world's reset sends the arm to its configured start pose and the ball back
         # to its spawn pose with its launch velocity, so the bounce replays the same way.
         await self.world.do_command({"command": "reset"})
+        # Fixed props may not move back on a world reset; the Brunson show (#21) moves the figure.
+        try:
+            await brunson.park(self.world)
+        except Exception:
+            LOGGER.warning("could not park the Brunson figure (not in this scene?)", exc_info=True)
         await track.go_home(self.arm)
         self.last_result = None
         return {"reset": True}
@@ -263,4 +272,6 @@ class SimJamTest(Generic, EasyResource):
             return await self.status()
         if cmd == "detect":
             return await self.detect_ball(timeout=timeout)
-        raise ValueError(f"Unknown command {cmd!r}. Use reset, run, status or detect.")
+        if cmd == "brunson":
+            return await brunson.Show(self.world, self.ball).run()
+        raise ValueError(f"Unknown command {cmd!r}. Use reset, run, status, detect or brunson.")
