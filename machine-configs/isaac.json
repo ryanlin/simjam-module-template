@@ -47,181 +47,23 @@
             "world_state": false
           },
           {
-            "position": [
-              1.5,
-              -0.9,
-              0.6
-            ],
-            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/c79829eed7846cdf74a7734701eac611f08c1935/assets/ball.usda",
+            "name": "ball",
             "type": "usd",
-            "name": "ball"
-          },
-          {
-            "fixed": true,
-            "color": [
-              0.85,
-              0.85,
-              0.9
-            ],
-            "size": 1,
+            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/9327727c4c04a785060c007158ad078553064b5b/assets/fastbreak_ball.usda",
             "position": [
-              1.5,
-              1.1,
-              0.5
-            ],
-            "scale": [
-              0.8,
-              0.02,
-              1
-            ],
-            "type": "cube",
-            "name": "wall_left"
-          },
-          {
-            "name": "wall_right",
-            "color": [
-              0.85,
-              0.85,
-              0.9
-            ],
-            "size": 1,
-            "position": [
-              1.5,
-              -1.1,
-              0.5
-            ],
-            "scale": [
-              0.8,
-              0.02,
-              1
-            ],
-            "type": "cube",
-            "fixed": true
-          },
-          {
-            "name": "brunson_leg_l",
-            "type": "cube",
-            "fixed": true,
-            "size": 1,
-            "position": [
-              2.3,
-              0.11,
-              0.45
-            ],
-            "scale": [
-              0.16,
-              0.16,
-              0.9
-            ],
-            "color": [
-              0.92,
-              0.92,
-              0.92
-            ]
-          },
-          {
-            "name": "brunson_leg_r",
-            "type": "cube",
-            "fixed": true,
-            "size": 1,
-            "position": [
-              2.3,
-              -0.11,
-              0.45
-            ],
-            "scale": [
-              0.16,
-              0.16,
-              0.9
-            ],
-            "color": [
-              0.92,
-              0.92,
-              0.92
-            ]
-          },
-          {
-            "name": "brunson_torso",
-            "type": "cube",
-            "fixed": true,
-            "size": 1,
-            "position": [
-              2.3,
-              0.0,
-              1.25
-            ],
-            "scale": [
-              0.22,
-              0.46,
-              0.7
-            ],
-            "color": [
-              0.0,
-              0.42,
-              0.71
-            ]
-          },
-          {
-            "name": "brunson_arm_l",
-            "type": "cube",
-            "fixed": true,
-            "size": 1,
-            "position": [
-              2.3,
-              0.29,
-              1.28
-            ],
-            "scale": [
-              0.12,
-              0.12,
-              0.6
-            ],
-            "color": [
-              0.5,
-              0.36,
-              0.28
-            ]
-          },
-          {
-            "name": "brunson_arm_r",
-            "type": "cube",
-            "fixed": true,
-            "size": 1,
-            "position": [
-              2.3,
+              14.7056,
               -0.29,
-              1.28
-            ],
-            "scale": [
-              0.12,
-              0.12,
-              0.6
-            ],
-            "color": [
-              0.5,
-              0.36,
-              0.28
+              1.05
             ]
           },
           {
-            "name": "brunson_head",
-            "type": "cube",
-            "fixed": true,
-            "size": 1,
+            "name": "brunson",
+            "type": "usd",
+            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/9327727c4c04a785060c007158ad078553064b5b/assets/brunson.usda",
             "position": [
-              2.3,
-              0.0,
-              1.74
-            ],
-            "scale": [
-              0.22,
-              0.22,
-              0.28
-            ],
-            "color": [
-              0.5,
-              0.36,
-              0.28
+              14.9256,
+              0,
+              0
             ]
           },
           {
@@ -581,7 +423,34 @@
       "attributes": {
         "world": "sim-world",
         "arm": "pick-arm",
-        "camera": "wrist-cam"
+        "camera": "wrist-cam",
+        "cameras": [
+          {
+            "camera": "wrist-cam",
+            "arm": "pick-arm",
+            "base_m": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "camera": "sky-cam",
+            "arm": "sky-arm",
+            "base_m": [
+              -1.2,
+              0.9,
+              4.0
+            ]
+          }
+        ],
+        "play": "fast_break",
+        "acquire_s": 8,
+        "window_s": 6,
+        "lose_after_s": 0.4,
+        "min_loop_hz": 1.5,
+        "min_fraction": 0.7,
+        "max_gap_s": 1.2
       }
     }
   ]

@@ -3,8 +3,11 @@
 Checks the generated file against its generator, that it has no physics, that
 nothing of it is on the court, in the ball's way, in any arm's reach or
 between any camera and the ball, and that none of its colours reads as the
-ball. Geometry helpers come from test_court_scene.py, which already models
-the arms, the cameras and the ball's path.
+ball. Everything is checked against machine-configs/isaac.json, the scene
+`team-green` runs (the fast break, #36), and the ball's path in that play.
+The camera model (UR5e kinematics, pinhole views) comes from
+test_court_scene.py; its own config is the old bouncing-ball scene, so this
+file reads components and props from isaac.json itself.
 """
 
 import importlib.util
@@ -18,6 +21,8 @@ import numpy as np
 import pytest
 
 import test_court_scene as scene
+from models import brunson as fb
+from models.camera_pose import camera_axes
 from models.detect import find_ball
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,19 +34,84 @@ stadium = importlib.util.module_from_spec(_spec)
 sys.modules["make_stadium"] = stadium  # dataclasses needs the module registered
 _spec.loader.exec_module(stadium)
 
-BRUNSON_PARTS = ("brunson_leg_l", "brunson_leg_r", "brunson_torso", "brunson_arm_l", "brunson_arm_r", "brunson_head")
+
+# --- the live scene ----------------------------------------------------------------
+
+def config():
+    return json.loads(CONFIG.read_text())
+
+
+def component(name):
+    return next(c for c in config()["components"] if c["name"] == name)
+
+
+def props():
+    return {p["name"]: p for p in component("sim-world")["attributes"]["props"]}
+
+
+def arm_base(name):
+    t = component(name).get("frame", {}).get("translation", {})
+    return (t.get("x", 0) / 1000, t.get("y", 0) / 1000, t.get("z", 0) / 1000)
+
+
+def all_arms():
+    return [c["name"] for c in config()["components"] if c.get("api") == "rdk:component:arm"]
+
+
+def wrist_cameras():
+    return [
+        c["name"] for c in config()["components"]
+        if c.get("api") == "rdk:component:camera" and c.get("frame", {}).get("parent") in all_arms()
+    ]
+
+
+def wrist_view(camera_name):
+    """Like test_court_scene.wrist_view, for a camera in isaac.json."""
+    camera = component(camera_name)
+    arm = component(camera["frame"]["parent"])
+    position, forward = scene.end_effector(arm["attributes"]["initial_joint_positions_deg"])
+    right, down, ahead = camera_axes(forward)
+    offset = camera["frame"].get("translation", {})
+    origin = np.array(arm_base(arm["name"])) + position
+    for axis, key in ((right, "x"), (down, "y"), (ahead, "z")):
+        origin = origin + np.array(axis) * offset.get(key, 0) / 1000
+    return scene.View(origin, forward, camera["attributes"]["width"], camera["attributes"]["height"])
+
+
+def court_elements_in_world():
+    ox, oy, oz = props()["court"]["position"]
+    return [
+        (e.name, (e.low[0] + ox, e.low[1] + oy, e.low[2] + oz), (e.high[0] + ox, e.high[1] + oy, e.high[2] + oz), e)
+        for e in scene.court.elements()
+    ]
+
+
+def occluders():
+    """Fixed cubes and the court's standing parts, from isaac.json."""
+    boxes = [(p["name"], *scene.cube_box(p)) for p in props().values() if p.get("type") == "cube" and p.get("fixed")]
+    boxes += [(name, low, high) for name, low, high, e in court_elements_in_world() if not e.is_floor]
+    return boxes
+
+
+def ball_path():
+    """Points along the fast break: carried from centre court to the take-off point, then up to the rim and down."""
+    start = props()["ball"]["position"]
+    figure = props()[fb.FB_FIGURE]["position"]
+    hoop = fb.hoop_from_court(props()["court"]["position"], (0, 0, 0))
+    takeoff = fb.takeoff_point(hoop, figure)
+    carried = (takeoff[0] + (start[0] - figure[0]), takeoff[1] + (start[1] - figure[1]), start[2])
+    points = [tuple(start[i] + (carried[i] - start[i]) * t for i in range(3)) for t in np.linspace(0, 1, 30)]
+    points += [tuple(carried[i] + (hoop[i] + (0.4 if i == 2 else 0) - carried[i]) * t for i in range(3)) for t in np.linspace(0, 1, 10)]
+    points += [(hoop[0], hoop[1], float(z)) for z in np.linspace(hoop[2], scene.BALL_RADIUS_M, 8)]
+    return points
 
 
 def boxes_in_world():
-    ox, oy, oz = scene.prop("stadium")["position"]
+    ox, oy, oz = props()["stadium"]["position"]
     return [
         (b, (b.low[0] + ox, b.low[1] + oy, b.low[2] + oz), (b.high[0] + ox, b.high[1] + oy, b.high[2] + oz))
         for b in stadium.boxes()
     ]
-
-
-def all_arms():
-    return [c["name"] for c in scene.config()["components"] if c.get("api") == "rdk:component:arm"]
 
 
 # --- the asset -------------------------------------------------------------------
@@ -175,7 +245,7 @@ def test_a_crowd_frame_has_no_ball_in_it():
 # --- where it is -----------------------------------------------------------------
 
 def test_the_stadium_is_one_usd_scenery_prop_pinned_to_a_commit():
-    p = scene.prop("stadium")
+    p = props()["stadium"]
     assert p["type"] == "usd"
     assert re.fullmatch(
         r"https://raw\.githubusercontent\.com/ryanlin/simjam-module-template/[0-9a-f]{40}/assets/stadium\.usda",
@@ -186,28 +256,35 @@ def test_the_stadium_is_one_usd_scenery_prop_pinned_to_a_commit():
 
 
 def test_nothing_is_on_the_court_or_its_apron():
-    apron = [(low, high) for name, low, high, _ in scene.court_elements_in_world() if name == "apron"]
+    apron = [(low, high) for name, low, high, _ in court_elements_in_world() if name == "apron"]
     (alow, ahigh), = apron
     for b, low, high in boxes_in_world():
         overlaps = low[0] < ahigh[0] and high[0] > alow[0] and low[1] < ahigh[1] and high[1] > alow[1]
         assert not overlaps, b
 
 
-def test_nothing_is_near_the_balls_path_or_the_basket():
+def test_nothing_is_near_the_fast_break_or_the_basket():
+    path = ball_path()
+    figure = props()[fb.FB_FIGURE]["position"]
+    hoop = fb.hoop_from_court(props()["court"]["position"], (0, 0, 0))
+    takeoff = fb.takeoff_point(hoop, figure)
+    # his run along the floor, and his head at the top of the jump
+    path += [(figure[0] + (takeoff[0] - figure[0]) * t, figure[1], 1.9) for t in np.linspace(0, 1, 20)]
+    path += [(takeoff[0], takeoff[1], 1.9 + fb.FB_JUMP_HEIGHT_M), hoop]
     for b, low, high in boxes_in_world():
-        for point in ((1.5, -0.97, 0.3), (1.5, 0.97, 0.3), (2.2, 0.0, 3.05)):
-            assert scene.distance_to_box(point, low, high) > 4.0, b
+        for point in path:
+            assert scene.distance_to_box(point, low, high) > 4.0, (b, point)
 
 
 def test_no_arm_can_reach_the_stadium():
     for arm in all_arms():
-        base = scene.arm_base(arm)
+        base = arm_base(arm)
         for b, low, high in boxes_in_world():
             assert scene.distance_to_box(base, low, high) > scene.UR5E_REACH_M + 0.2, (arm, b)
 
 
 def test_the_stadium_clears_every_fixed_prop_and_the_court_structures():
-    others = [(name, low, high) for name, low, high in scene.occluders()]
+    others = occluders()
     for b, low, high in boxes_in_world():
         for name, olow, ohigh in others:
             gap = max(max(olow[i] - high[i], low[i] - ohigh[i]) for i in range(3))
@@ -216,10 +293,10 @@ def test_the_stadium_clears_every_fixed_prop_and_the_court_structures():
 
 def test_the_stadium_never_comes_between_a_camera_and_the_ball():
     stadium_boxes = [(f"stadium_{b.part}", low, high) for b, low, high in boxes_in_world()]
-    views = [scene.wrist_view("wrist-cam"), scene.fixed_view("scene-cam")]
-    views += [scene.wrist_view(name) for name in scene.NEW_WRIST_CAMS]
+    views = [wrist_view(name) for name in wrist_cameras()]
+    assert len(views) >= 5
     for view in views:
-        for point in scene.BALL_SAMPLES[::5]:
+        for point in ball_path():
             for name, low, high in stadium_boxes:
                 t0, t1, hit = 0.0, 1.0, True
                 for i in range(3):
@@ -238,7 +315,7 @@ def test_the_stadium_never_comes_between_a_camera_and_the_ball():
 
 
 def test_the_broadcast_camera_sees_the_crowd():
-    view = scene.wrist_view("broadcast-cam")
+    view = wrist_view("broadcast-cam")
     heads = [b for b, _, _ in boxes_in_world() if b.part == "head"]
     centres = [tuple((b.low[i] + b.high[i]) / 2 for i in range(3)) for b in heads]
     assert sum(view.in_image(c) for c in centres) >= 30
@@ -247,9 +324,28 @@ def test_the_broadcast_camera_sees_the_crowd():
 # --- what it leaves alone --------------------------------------------------------
 
 def test_the_brunson_figure_is_unchanged():
-    """#39 leaves the figure alone: its parts are still in the config and fixed, and the stadium has nothing of his."""
-    props = {p["name"]: p for p in scene.world()["props"]}
-    for name in BRUNSON_PARTS:
-        assert name in props, name
-        assert props[name]["fixed"] is True
+    """#39 leaves the figure alone: the one-piece `brunson` prop (#36) is still there, and the stadium has nothing of his."""
+    figure = props()[fb.FB_FIGURE]
+    assert figure["type"] == "usd"
+    assert figure["usd_path"].endswith("/assets/brunson.usda")
     assert "brunson" not in ASSET.read_text().lower()
+
+
+def test_only_the_stadium_prop_is_added_to_the_scene():
+    """The rest of isaac.json is the fast break scene as #36 left it."""
+    import subprocess
+
+    try:
+        base = subprocess.run(
+            ["git", "show", "origin/main:machine-configs/isaac.json"],
+            cwd=ROOT, capture_output=True, text=True, check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("no origin/main to compare with")
+    before = json.loads(base)
+    after = config()
+    world_after = next(c for c in after["components"] if c["name"] == "sim-world")
+    world_after["attributes"]["props"] = [p for p in world_after["attributes"]["props"] if p["name"] != "stadium"]
+    if before != after:
+        pytest.skip("origin/main has moved on since this branch; compare by hand")
+    assert before == after

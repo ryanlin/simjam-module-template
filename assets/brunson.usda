@@ -1,0 +1,86 @@
+#usda 1.0
+(
+    defaultPrim = "brunson"
+    doc = "Blocky Jalen Brunson figure in one piece, for the fast break in the sim-lab-green Sim Jam entry. Hand-written; Apache-2.0."
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+# One rigid body, so a single set_prop_pose moves the whole figure, and physics
+# can carry it across the court from its launch velocity with no commands at all.
+# The origin is the floor point between his feet. He faces -x, toward the basket.
+def Xform "brunson" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxRigidBodyAPI"]
+)
+{
+    float physics:mass = 86
+    float3 physics:diagonalInertia = (10, 10, 3)
+    point3f physics:centerOfMass = (0, 0, 1.0)
+    # No gravity and no colliders: he glides in a straight line and touches nothing.
+    bool physxRigidBody:disableGravity = 1
+    float physxRigidBody:linearDamping = 0
+    float physxRigidBody:angularDamping = 0
+    # The run. A world reset restores it, which is what starts the play.
+    vector3f physics:velocity = (-3, 0, 0)
+    vector3f physics:angularVelocity = (0, 0, 0)
+
+    def Cube "leg_l"
+    {
+        double size = 1
+        float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+        color3f[] primvars:displayColor = [(0.92, 0.92, 0.92)]
+        double3 xformOp:translate = (0, 0.11, 0.45)
+        double3 xformOp:scale = (0.16, 0.16, 0.9)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "leg_r"
+    {
+        double size = 1
+        float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+        color3f[] primvars:displayColor = [(0.92, 0.92, 0.92)]
+        double3 xformOp:translate = (0, -0.11, 0.45)
+        double3 xformOp:scale = (0.16, 0.16, 0.9)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "torso"
+    {
+        double size = 1
+        float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+        color3f[] primvars:displayColor = [(0.0, 0.42, 0.71)]
+        double3 xformOp:translate = (0, 0, 1.25)
+        double3 xformOp:scale = (0.22, 0.46, 0.7)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "arm_l"
+    {
+        double size = 1
+        float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+        color3f[] primvars:displayColor = [(0.5, 0.36, 0.28)]
+        double3 xformOp:translate = (0, 0.29, 1.28)
+        double3 xformOp:scale = (0.12, 0.12, 0.6)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "arm_r"
+    {
+        double size = 1
+        float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+        color3f[] primvars:displayColor = [(0.5, 0.36, 0.28)]
+        double3 xformOp:translate = (0, -0.29, 1.28)
+        double3 xformOp:scale = (0.12, 0.12, 0.6)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "head"
+    {
+        double size = 1
+        float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+        color3f[] primvars:displayColor = [(0.5, 0.36, 0.28)]
+        double3 xformOp:translate = (0, 0, 1.74)
+        double3 xformOp:scale = (0.22, 0.22, 0.28)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+}

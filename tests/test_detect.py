@@ -230,6 +230,16 @@ def test_read_rgb_image_without_a_color_source_raises():
         asyncio.run(read_rgb_image(camera))
 
 
+def test_read_rgb_image_reads_a_colour_only_camera_named_after_itself():
+    # the added court cameras have no depth, and their one image is named after the camera
+    picture = scene((320, 240, 27, DEFAULT_BALL_COLOR))
+    camera = FakeCamera([named_image("baseline-cam-left", picture)])
+    rgb = asyncio.run(read_rgb_image(camera))
+    assert np.array_equal(rgb, picture)
+    again = asyncio.run(read_rgb_image(camera))
+    assert np.array_equal(again, picture)
+
+
 def test_read_rgb_image_with_undecodable_data_raises_value_error():
     from viam.media.video import CameraMimeType, NamedImage
 
@@ -248,3 +258,73 @@ def test_read_rgb_image_times_out():
 def test_read_rgb_image_rejects_a_bad_timeout(timeout):
     with pytest.raises(ValueError):
         asyncio.run(read_rgb_image(FakeCamera([]), timeout=timeout))
+
+
+class ColourOnlyCamera:
+    """Like the cameras added in #38: one image, and nothing when asked for "color" by name."""
+
+    def __init__(self, images):
+        self.images, self.calls = images, []
+
+    async def get_images(self, *, filter_source_names=None, **kwargs):
+        self.calls.append(filter_source_names)
+        if filter_source_names:
+            return [image for image in self.images if image.name in filter_source_names], None
+        return self.images, None
+
+
+def test_read_rgb_image_reads_a_colour_only_camera_with_an_unnamed_source():
+    picture = scene((320, 240, 27, DEFAULT_BALL_COLOR))
+    camera = ColourOnlyCamera([named_image("", picture)])
+    rgb = asyncio.run(read_rgb_image(camera))
+    assert np.array_equal(rgb, picture)
+    assert camera.calls == [["color"], None]
+
+
+def test_read_rgb_image_asks_a_colour_only_camera_once_after_the_first_time():
+    camera = ColourOnlyCamera([named_image("rgb", scene())])
+    asyncio.run(read_rgb_image(camera))
+    asyncio.run(read_rgb_image(camera))
+    assert camera.calls == [["color"], None, None]
+
+
+def test_read_rgb_image_never_takes_a_depth_map_for_the_picture():
+    camera = ColourOnlyCamera([named_image("depth", np.zeros((HEIGHT, WIDTH, 3), np.uint8))])
+    with pytest.raises(ValueError):
+        asyncio.run(read_rgb_image(camera))
+
+
+class FlakyDepthCamera:
+    """Like wrist-cam: has "color" and "depth", but answers the first request with nothing,
+    as a camera coming out of its idle pause can."""
+
+    def __init__(self, images):
+        self.images, self.calls = images, []
+
+    async def get_images(self, *, filter_source_names=None, **kwargs):
+        self.calls.append(filter_source_names)
+        if len(self.calls) == 1:
+            return [], None
+        if filter_source_names:
+            return [image for image in self.images if image.name in filter_source_names], None
+        return self.images, None
+
+
+def test_read_rgb_image_keeps_asking_a_depth_camera_for_color_after_one_empty_reply():
+    picture = scene((320, 240, 27, DEFAULT_BALL_COLOR))
+    camera = FlakyDepthCamera([named_image("color", picture), named_image("depth", np.zeros((HEIGHT, WIDTH, 3), np.uint8))])
+    assert np.array_equal(asyncio.run(read_rgb_image(camera)), picture)
+    assert np.array_equal(asyncio.run(read_rgb_image(camera)), picture)
+    # empty reply, fall back to everything once, then by name again: never everything twice
+    assert camera.calls == [["color"], None, ["color"]]
+
+
+def test_a_new_camera_is_not_mistaken_for_a_dead_colour_only_one():
+    # Python reuses the ids of dead objects. Remembering cameras by id made a
+    # new camera inherit a dead one's "has no color source" mark.
+    for _ in range(50):
+        asyncio.run(read_rgb_image(ColourOnlyCamera([named_image("rgb", scene())])))
+    for _ in range(50):
+        camera = FakeCamera([named_image("color", scene())])
+        asyncio.run(read_rgb_image(camera))
+        assert camera.asked_for == ["color"]

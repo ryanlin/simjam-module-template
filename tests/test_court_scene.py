@@ -31,7 +31,7 @@ from models.detect import find_ball
 from models.scoring import project_to_pixel
 
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG = ROOT / "machine-configs" / "isaac.json"
+CONFIG = ROOT / "machine-configs" / "isaac-bounce.json"  # the bouncing-ball scene, kept but no longer on the machine (#36)
 ASSET = ROOT / "assets" / "court.usda"
 
 _spec = importlib.util.spec_from_file_location("make_court", ROOT / "scripts" / "make_court.py")

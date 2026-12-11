@@ -17,7 +17,7 @@ from models.brunson import (
     shifted,
 )
 
-CONFIG = pathlib.Path(__file__).resolve().parents[1] / "machine-configs" / "isaac.json"
+CONFIG = pathlib.Path(__file__).resolve().parents[1] / "machine-configs" / "isaac-bounce.json"  # the bouncing-ball scene, kept but no longer on the machine (#36)
 
 
 def config_props():
