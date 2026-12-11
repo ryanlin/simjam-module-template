@@ -1,14 +1,16 @@
-"""Checks on the basketball court and the extra cameras (issue #24).
+"""Checks on the basketball court and the camera arms around it (issue #24).
 
-The court is scenery and the cameras only watch, so none of it may change the
-judged task. These tests cover what can be checked without the simulator:
+The court is scenery and the extra arms only watch, so none of it may change
+the judged task. These tests cover what can be checked without the simulator:
 
 - the court has regulation dimensions and matches its generator;
 - it has no physics, stays clear of the ball and the arms, and has no colour
   the ball detector would take for the ball;
-- everything that was in the scene before is still there, unchanged;
-- each new camera can see the ball's path at its home pose, with the walls,
-  the figure and the court's own basket taken into account.
+- the judged arm, its camera, the walls and the figure are unchanged, and the
+  ball differs only in being regulation size;
+- every arm stands off the playing area, the added ones on a stand or tower;
+- each added wrist camera can see the ball's path at its home pose, with the
+  walls, the figure, the basket and the stands taken into account.
 
 Wrist camera positions come from the UR5e's forward kinematics. The check at
 the top of that section ties the kinematics to what was measured on the
@@ -41,12 +43,12 @@ _spec.loader.exec_module(court)
 
 FT = 0.3048
 
-# The ball's measured path (AGENTS.md): x stays at 1.5 m, y sweeps between the
-# walls, z bounces from the floor to its start height.
+# The ball's path: x stays at 1.5 m, y sweeps between the walls (their inside
+# faces are at +-1.09 m), z bounces from the floor to its start height.
+BALL_RADIUS_M = 0.119   # a regulation basketball, 29.5 in around
 BALL_X_M = 1.5
-BALL_Y_M = (-1.03, 1.03)
-BALL_Z_M = (0.06, 0.60)
-BALL_RADIUS_M = 0.06
+BALL_Y_M = (-0.97, 0.97)
+BALL_Z_M = (BALL_RADIUS_M, 0.60)
 BALL_SAMPLES = [
     (BALL_X_M, float(y), float(z))
     for y in np.linspace(*BALL_Y_M, 42)
@@ -56,9 +58,21 @@ BALL_SAMPLES = [
 UR5E_REACH_M = 0.85
 CAMERA_FOV_DEG = 70.0  # the Isaac module's default horizontal field of view
 
-NEW_ARMS = ("baseline-arm-left", "baseline-arm-right")
-NEW_WRIST_CAMS = {"baseline-cam-left": "baseline-arm-left", "baseline-cam-right": "baseline-arm-right"}
-NEW_FIXED_CAMS = ("sky-cam", "broadcast-cam")
+# camera -> the arm whose wrist it is on
+NEW_WRIST_CAMS = {
+    "baseline-cam-left": "baseline-arm-left",
+    "baseline-cam-right": "baseline-arm-right",
+    "sky-cam": "sky-arm",
+    "broadcast-cam": "broadcast-arm",
+}
+NEW_ARMS = tuple(NEW_WRIST_CAMS.values())
+# arm -> the cube prop it stands on
+STANDS = {
+    "baseline-arm-left": "stand_left",
+    "baseline-arm-right": "stand_right",
+    "sky-arm": "sky_tower",
+    "broadcast-arm": "broadcast_tower",
+}
 
 
 def config():
@@ -260,7 +274,7 @@ def test_everything_that_was_in_the_scene_is_still_there():
     assert "world-state" in services
 
 
-def test_the_judged_arm_ball_and_cameras_are_unchanged():
+def test_the_judged_arm_walls_and_cameras_are_unchanged():
     assert component("pick-arm")["frame"] == {"parent": "world"}
     assert component("pick-arm")["attributes"] == {
         "max_joint_deg_s": 120,
@@ -279,11 +293,31 @@ def test_the_judged_arm_ball_and_cameras_are_unchanged():
     }
     assert component("scene-cam")["frame"]["translation"] == {"y": -1200, "x": -2200, "z": 1900}
     assert component("scene-cam")["attributes"]["target"] == [1.3, 0, 0.4]
-    assert prop("ball")["position"] == [1.5, -0.9, 0.6]
-    assert prop("ball")["usd_path"].endswith("/0dc254ff81f53c2baeb471f3b42cb4c4934277ba/assets/ball.usda")
     assert prop("wall_left")["position"] == [1.5, 1.1, 0.5]
     assert prop("wall_right")["position"] == [1.5, -1.1, 0.5]
     assert world()["real_time"] is True
+
+
+def test_the_ball_starts_where_it_did_and_is_regulation_size():
+    ball = prop("ball")
+    assert ball["position"] == [1.5, -0.9, 0.6]
+    assert re.fullmatch(
+        r"https://raw\.githubusercontent\.com/ryanlin/simjam-module-template/[0-9a-f]{40}/assets/ball\.usda",
+        ball["usd_path"],
+    )
+    text = (ROOT / "assets" / "ball.usda").read_text()
+    assert f"double radius = {BALL_RADIUS_M}" in text
+    assert "float physics:mass = 0.62" in text
+    # what makes it bounce and sweep is untouched
+    assert "vector3f physics:velocity = (0, 0.6, 0)" in text
+    assert "float physics:restitution = 1.0" in text
+    # 29.5 in around
+    assert 2 * math.pi * BALL_RADIUS_M == pytest.approx(29.5 * 0.0254, abs=0.002)
+    # it starts clear of the wall and the floor
+    wall = prop("wall_right")
+    inside_face = wall["position"][1] + wall["size"] * wall["scale"][1] / 2
+    assert ball["position"][1] - BALL_RADIUS_M > inside_face
+    assert ball["position"][2] > BALL_RADIUS_M
 
 
 def test_names_are_unique():
@@ -295,6 +329,20 @@ def test_names_are_unique():
 
 # --- the court in the scene ----------------------------------------------------
 
+def playing_area():
+    """(low, high) of the playing area in world x and y: the hardwood inside the boundary lines."""
+    planks = [(low, high) for name, low, high, _ in court_elements_in_world() if name.startswith("plank_")]
+    return (
+        (min(low[0] for low, _ in planks), min(low[1] for low, _ in planks)),
+        (max(high[0] for _, high in planks), max(high[1] for _, high in planks)),
+    )
+
+
+def on_the_playing_area(x, y, margin=0.0):
+    low, high = playing_area()
+    return low[0] - margin < x < high[0] + margin and low[1] - margin < y < high[1] + margin
+
+
 def test_the_court_is_one_usd_prop_pinned_to_a_commit():
     p = prop("court")
     assert p["type"] == "usd"
@@ -305,17 +353,26 @@ def test_the_court_is_one_usd_prop_pinned_to_a_commit():
     # scenery: no mass, and not published to the world state store as one huge box
     assert "mass" not in p
     assert p["world_state"] is False
+    # not turned: the tests place its parts by adding its position
+    assert "orientation_wxyz" not in p
 
 
-def test_the_free_throw_line_runs_through_the_arm_and_the_ball_is_in_the_paint():
+def test_the_ball_bounces_in_the_paint_under_the_basket():
     named = {name: (low, high) for name, low, high, _ in court_elements_in_world()}
-    low, high = named["free_throw_line_a"]
-    assert low[0] == pytest.approx(0, abs=1e-6)       # far edge, under pick-arm's base
-    low, high = named["key_a"]
-    assert low[0] < BALL_X_M < high[0]
+    low, high = named["key_b"]
+    assert low[0] < BALL_X_M - BALL_RADIUS_M and BALL_X_M + BALL_RADIUS_M < high[0]
     assert low[1] < BALL_Y_M[0] and BALL_Y_M[1] < high[1]
-    low, high = named["rim_a"]
-    assert (low[0] + high[0]) / 2 == pytest.approx(4.19, abs=0.01)
+    low, high = named["rim_b"]
+    hoop = ((low[0] + high[0]) / 2, (low[1] + high[1]) / 2)
+    assert hoop == pytest.approx((2.2, 0.0), abs=0.01)
+    assert 0 < hoop[0] - BALL_X_M < 1.0        # the ball's line is just in front of the hoop
+    assert on_the_playing_area(BALL_X_M, BALL_Y_M[0]) and on_the_playing_area(BALL_X_M, BALL_Y_M[1])
+
+
+def test_the_figure_stands_on_the_court():
+    for p in world()["props"]:
+        if p["name"].startswith("brunson_"):
+            assert on_the_playing_area(p["position"][0], p["position"][1]), p["name"]
 
 
 def test_the_floor_markings_stay_under_the_ball():
@@ -324,18 +381,15 @@ def test_the_floor_markings_stay_under_the_ball():
             assert 0 < low[2] and high[2] <= 0.01, name   # above the ground plane, far below the ball
 
 
-def test_nothing_that_stands_up_is_near_the_ball_or_an_arm():
-    bases = [(0.0, 0.0)] + [arm_base(n)[:2] for n in NEW_ARMS]
+def test_nothing_on_the_court_is_in_the_balls_way():
+    # The basket hangs over the ball's line. Everything that stands up is
+    # either well above the top of the bounce or well away from the line.
     for name, low, high, element in court_elements_in_world():
         if element.is_floor:
             continue
-        # clear of the ball's lane, with room to spare
-        assert low[0] > BALL_X_M + 1.0 or high[0] < BALL_X_M - 1.0 or low[2] > 2.0, name
-        # and out of every arm's reach
-        for bx, by in bases:
-            dx = max(low[0] - bx, 0, bx - high[0])
-            dy = max(low[1] - by, 0, by - high[1])
-            assert math.hypot(dx, dy) > UR5E_REACH_M or low[2] > 1.5, name
+        above = low[2] > BALL_Z_M[1] + BALL_RADIUS_M + 1.0
+        beside = low[0] > BALL_X_M + 1.0 or high[0] < BALL_X_M - 1.0
+        assert above or beside, name
 
 
 # --- camera geometry -----------------------------------------------------------
@@ -407,17 +461,17 @@ def fixed_view(camera_name):
     return View(origin, forward, camera["attributes"]["width"], camera["attributes"]["height"])
 
 
+def cube_box(p):
+    half = [p["size"] * s / 2 for s in p["scale"]]
+    return (
+        tuple(p["position"][i] - half[i] for i in range(3)),
+        tuple(p["position"][i] + half[i] for i in range(3)),
+    )
+
+
 def occluders():
     """(name, low, high) boxes that can hide the ball: fixed cubes and the court's standing parts."""
-    boxes = []
-    for p in world()["props"]:
-        if p.get("type") == "cube" and p.get("fixed"):
-            half = [p["size"] * s / 2 for s in p["scale"]]
-            boxes.append((
-                p["name"],
-                tuple(p["position"][i] - half[i] for i in range(3)),
-                tuple(p["position"][i] + half[i] for i in range(3)),
-            ))
+    boxes = [(p["name"], *cube_box(p)) for p in world()["props"] if p.get("type") == "cube" and p.get("fixed")]
     boxes += [(name, low, high) for name, low, high, e in court_elements_in_world() if not e.is_floor]
     return boxes
 
@@ -450,6 +504,14 @@ def sees(view, point):
     return view.in_image(point) and not blocked_by(view.origin, point)
 
 
+def share_seen(view):
+    return sum(sees(view, p) for p in BALL_SAMPLES) / len(BALL_SAMPLES)
+
+
+def distance_to_box(point, low, high):
+    return math.sqrt(sum(max(low[i] - point[i], 0, point[i] - high[i]) ** 2 for i in range(3)))
+
+
 def test_the_kinematics_match_what_was_measured_for_pick_arm():
     # AGENTS.md: at home the wrist camera faces +x, tilted 7 degrees down.
     position, forward = end_effector(component("pick-arm")["attributes"]["initial_joint_positions_deg"])
@@ -462,44 +524,99 @@ def test_the_kinematics_match_what_was_measured_for_pick_arm():
     assert view.focal == pytest.approx(457.0, abs=0.1)   # the intrinsics the camera reports
 
 
+# --- the judged view is not disturbed -------------------------------------------
+
+def test_nothing_new_comes_between_the_judged_camera_and_the_ball():
+    view = wrist_view("wrist-cam")
+    for p in BALL_SAMPLES:
+        assert blocked_by(view.origin, p) == [], p
+
+
+def test_nothing_new_comes_between_scene_cam_and_the_ball():
+    view = fixed_view("scene-cam")
+    added = set(STANDS.values()) | {name for name, _, _, e in court_elements_in_world() if not e.is_floor}
+    for p in BALL_SAMPLES:
+        assert not set(blocked_by(view.origin, p)) & added, p
+
+
+# --- every arm is off the court, the added ones on something ---------------------
+
+def test_no_arm_stands_on_the_playing_area():
+    assert not on_the_playing_area(0.0, 0.0, margin=0.3)   # pick-arm, behind the baseline
+    for name in NEW_ARMS:
+        x, y, _ = arm_base(name)
+        assert not on_the_playing_area(x, y, margin=0.3), name
+
+
+@pytest.mark.parametrize("arm, stand", sorted(STANDS.items()))
+def test_each_added_arm_stands_on_a_fixed_stand(arm, stand):
+    p = prop(stand)
+    assert p["type"] == "cube" and p["fixed"] is True
+    assert p["world_state"] is False
+    low, high = cube_box(p)
+    x, y, z = arm_base(arm)
+    assert low[2] == pytest.approx(0)            # the stand is on the ground
+    assert high[2] == pytest.approx(z)           # and the arm's base is on its top
+    assert low[0] + 0.1 <= x <= high[0] - 0.1 and low[1] + 0.1 <= y <= high[1] - 0.1
+    assert z >= 1.0                              # the point of a stand is height
+    # no part of the stand is on the playing area
+    for cx in (low[0], high[0]):
+        for cy in (low[1], high[1]):
+            assert not on_the_playing_area(cx, cy), (cx, cy)
+
+
+@pytest.mark.parametrize("stand", sorted(STANDS.values()))
+@pytest.mark.parametrize("brightness", [0.4, 1.0, 2.0, 4.0])
+def test_no_stand_reads_as_the_ball(stand, brightness):
+    rgb = [min(255, round(255 * c * brightness)) for c in prop(stand)["color"]]
+    assert find_ball(np.full((480, 640, 3), rgb, dtype=np.uint8)) is None
+
+
+def test_the_stands_are_out_of_the_balls_way():
+    for stand in STANDS.values():
+        low, high = cube_box(prop(stand))
+        assert high[0] < BALL_X_M - 1.0, stand
+
+
 @pytest.mark.parametrize("name", NEW_ARMS)
-def test_a_baseline_arm_is_a_copy_of_pick_arm_somewhere_else(name):
+def test_an_added_arm_is_a_copy_of_pick_arm_somewhere_else(name):
     arm = component(name)
     judged = component("pick-arm")
     assert arm["api"] == judged["api"] and arm["model"] == judged["model"]
     assert arm["frame"]["parent"] == "world"
     theirs, ours = dict(judged["attributes"]), dict(arm["attributes"])
-    assert ours.pop("initial_joint_positions_deg")[1:] == theirs.pop("initial_joint_positions_deg")[1:]
+    ours_home, theirs_home = ours.pop("initial_joint_positions_deg"), theirs.pop("initial_joint_positions_deg")
+    # only the pan (joint 0) and the tilt (joint 3) differ: the same pan-tilt head, aimed elsewhere
+    assert [ours_home[i] for i in (1, 2, 4, 5)] == [theirs_home[i] for i in (1, 2, 4, 5)]
     assert ours == theirs
 
 
-def test_the_arms_cannot_reach_each_other_or_anything_fixed():
+def test_no_arm_can_reach_another_arm_or_anything_fixed():
     bases = {"pick-arm": (0.0, 0.0, 0.0), **{n: arm_base(n) for n in NEW_ARMS}}
     names = sorted(bases)
     for i, a in enumerate(names):
         for b in names[i + 1:]:
-            assert math.dist(bases[a][:2], bases[b][:2]) > 2 * UR5E_REACH_M, (a, b)
-    for name in NEW_ARMS:
-        bx, by, bz = bases[name]
-        assert bz == 0
+            assert math.dist(bases[a], bases[b]) > 2 * UR5E_REACH_M, (a, b)
+    for name, base in bases.items():
         for box, low, high in occluders():
-            dx = max(low[0] - bx, 0, bx - high[0])
-            dy = max(low[1] - by, 0, by - high[1])
-            assert math.hypot(dx, dy) > UR5E_REACH_M or low[2] > 1.5, (name, box)
+            if box == STANDS.get(name):
+                continue   # what it stands on
+            assert distance_to_box(base, low, high) > UR5E_REACH_M, (name, box)
 
 
-def test_the_baseline_arms_stand_either_side_of_the_hoop_inside_the_court():
-    named = {name: (low, high) for name, low, high, _ in court_elements_in_world()}
-    key_low, key_high = named["key_a"]
-    left, right = arm_base("baseline-arm-left"), arm_base("baseline-arm-right")
-    assert left[1] > 0 > right[1]
-    for base in (left, right):
-        assert key_low[0] < base[0] < key_high[0] and key_low[1] < base[1] < key_high[1]
-        assert base[0] > BALL_X_M + 1.0   # the far side of the ball from pick-arm
+# --- what the added wrist cameras see ---------------------------------------------
+
+def test_every_added_camera_is_on_an_arms_wrist():
+    cameras = [c for c in config()["components"] if c["api"] == "rdk:component:camera"]
+    assert {c["name"] for c in cameras} == {"wrist-cam", "scene-cam", *NEW_WRIST_CAMS}
+    for c in cameras:
+        if c["name"] != "scene-cam":   # the fixed camera the scene started with
+            assert "parent_prim" in c["attributes"], c["name"]
+            assert "target" not in c["attributes"], c["name"]
 
 
 @pytest.mark.parametrize("name, arm", sorted(NEW_WRIST_CAMS.items()))
-def test_a_baseline_camera_is_mounted_like_wrist_cam(name, arm):
+def test_an_added_camera_is_mounted_like_wrist_cam(name, arm):
     camera, judged = component(name), component("wrist-cam")
     assert camera["api"] == judged["api"] and camera["model"] == judged["model"]
     assert camera["frame"] == {"parent": arm, "translation": judged["frame"]["translation"]}
@@ -507,87 +624,72 @@ def test_a_baseline_camera_is_mounted_like_wrist_cam(name, arm):
     # the Isaac module names an arm's prim after the component, with "-" as "_"
     assert ours.pop("parent_prim") == f"/World/{arm.replace('-', '_')}/wrist_3_link"
     theirs.pop("parent_prim")
-    assert ours == theirs   # same size, and depth on, so detect.read_rgb_image works on it
+    size = (ours.pop("width"), ours.pop("height"))
+    assert size in ((640, 480), (1280, 720))
+    theirs.pop("width"), theirs.pop("height")
+    assert ours == theirs   # depth on, so detect.read_rgb_image works on it
 
 
-@pytest.mark.parametrize("name", sorted(NEW_WRIST_CAMS))
-def test_each_baseline_camera_sees_most_of_the_balls_path(name):
-    view = wrist_view(name)
-    seen = sum(sees(view, p) for p in BALL_SAMPLES)
-    assert seen / len(BALL_SAMPLES) >= 0.7
+@pytest.mark.parametrize("name", ["baseline-cam-left", "baseline-cam-right"])
+def test_each_baseline_camera_sees_nearly_all_of_the_balls_path(name):
+    assert share_seen(wrist_view(name)) >= 0.9
 
 
 def test_between_them_the_baseline_cameras_see_all_of_the_balls_path():
-    views = [wrist_view(n) for n in NEW_WRIST_CAMS]
+    views = [wrist_view(n) for n in ("baseline-cam-left", "baseline-cam-right")]
     hidden = [p for p in BALL_SAMPLES if not any(sees(v, p) for v in views)]
     assert hidden == []
 
 
-def test_each_baseline_camera_sees_the_ball_where_the_other_cannot():
-    left, right = wrist_view("baseline-cam-left"), wrist_view("baseline-cam-right")
-    assert any(sees(left, p) and not sees(right, p) for p in BALL_SAMPLES)
-    assert any(sees(right, p) and not sees(left, p) for p in BALL_SAMPLES)
+def test_the_baseline_cameras_are_either_side_of_the_judged_arm_behind_the_baseline():
+    left, right = arm_base("baseline-arm-left"), arm_base("baseline-arm-right")
+    assert left[1] > 0 > right[1]
+    assert left[0] == right[0] and left[1] == -right[1] and left[2] == right[2]
+    assert left[0] < playing_area()[0][0]
 
 
-@pytest.mark.parametrize("name", sorted(NEW_WRIST_CAMS))
-def test_the_ball_is_big_enough_for_the_detector_in_a_baseline_camera(name):
-    view = wrist_view(name)
-    for p in BALL_SAMPLES:
-        if sees(view, p):
-            radius_px = view.focal * BALL_RADIUS_M / math.dist(view.origin, p)
-            assert math.pi * radius_px**2 > 4 * 25   # four times find_ball's min_pixels
-
-
-@pytest.mark.parametrize("name", NEW_FIXED_CAMS)
-def test_a_fixed_camera_is_set_up_like_scene_cam(name):
-    camera, judged = component(name), component("scene-cam")
-    assert camera["api"] == judged["api"] and camera["model"] == judged["model"]
-    assert camera["frame"]["parent"] == "world"
-    assert {k: v for k, v in camera["attributes"].items() if k != "target"} == {
-        k: v for k, v in judged["attributes"].items() if k != "target"
-    }
-
-
-@pytest.mark.parametrize("name", NEW_FIXED_CAMS)
-def test_a_fixed_camera_sees_all_of_the_balls_path(name):
-    view = fixed_view(name)
+def test_the_sky_camera_sees_all_of_the_balls_path_from_above():
+    view = wrist_view("sky-cam")
+    assert view.origin[2] > 4
     for p in BALL_SAMPLES:
         assert view.in_image(p, margin_px=40), p
         assert blocked_by(view.origin, p) == [], p
 
 
-def test_the_sky_camera_looks_down_on_the_lane():
-    view = fixed_view("sky-cam")
-    assert view.origin[2] > 4
-    assert view.forward[2] / math.hypot(*view.forward) < -0.9
-    assert abs(view.forward[1]) < 1e-9   # level across the lane, so both walls are in view
-    assert math.hypot(view.forward[0], view.forward[1]) > 0.1   # not straight down: look-at needs a heading
-
-
 def test_the_broadcast_camera_shows_the_arm_the_figure_and_the_basket():
-    view = fixed_view("broadcast-cam")
+    view = wrist_view("broadcast-cam")
     named = {name: (low, high) for name, low, high, _ in court_elements_in_world()}
     points = {
         "pick-arm base": (0.0, 0.0, 0.0),
         "pick-arm wrist": (0.5, 0.13, 0.67),
         "figure's head": (2.3, 0.0, 1.88),
         "figure's feet": (2.3, 0.0, 0.0),
+        "one end of the ball's path": (BALL_X_M, BALL_Y_M[0], BALL_RADIUS_M),
+        "other end of the ball's path": (BALL_X_M, BALL_Y_M[1], BALL_RADIUS_M),
     }
-    for corner in ("low", "high"):
-        low, high = named["backboard_a"]
-        points[f"backboard {corner}"] = (low[0], low[1] if corner == "low" else high[1], high[2])
-    low, high = named["rim_a"]
+    low, high = named["backboard_b"]
+    points["backboard, one top corner"] = (high[0], low[1], high[2])
+    points["backboard, other top corner"] = (high[0], high[1], high[2])
+    low, high = named["rim_b"]
     points["rim"] = ((low[0] + high[0]) / 2, 0.0, high[2])
     for what, point in points.items():
         assert view.in_image(point, margin_px=10), what
+    # a wide shot: a wall hides the ball for part of each sweep
+    assert share_seen(view) >= 0.75
+
+
+@pytest.mark.parametrize("name", sorted(NEW_WRIST_CAMS))
+def test_the_ball_is_big_enough_for_the_detector_in_each_added_camera(name):
+    view = wrist_view(name)
+    for p in BALL_SAMPLES:
+        if sees(view, p):
+            radius_px = view.focal * BALL_RADIUS_M / math.dist(view.origin, p)
+            assert math.pi * radius_px**2 > 8 * 25   # eight times find_ball's min_pixels
 
 
 def test_no_camera_sits_inside_something():
-    for name in list(NEW_WRIST_CAMS):
+    for name in NEW_WRIST_CAMS:
         origin = wrist_view(name).origin
-        assert blocked_by(origin, origin, pad=0.1) == [], name
-    for name in NEW_FIXED_CAMS:
-        origin = fixed_view(name).origin
         assert blocked_by(origin, origin, pad=0.1) == [], name
 
 
