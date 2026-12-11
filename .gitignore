@@ -35,3 +35,6 @@ dist/
 *.env
 .env*
 viam.json
+
+# Small hand-written USD files the scene loads by URL are allowed.
+!assets/*.usda
