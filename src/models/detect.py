@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import weakref
 from typing import TYPE_CHECKING, Sequence
 
 import numpy as np
@@ -104,8 +105,24 @@ def find_ball(
     return float(columns.mean()), float(rows.mean()), math.sqrt(count / math.pi)
 
 
-# Cameras found to have no source named "color" (by id; they live as long as the module).
-_UNNAMED_SOURCE: set = set()
+# Cameras found to have no source named "color". Held weakly: a camera that is
+# rebuilt on reconfigure is a new object and is asked by name again, and a dead
+# camera's entry can't be mistaken for a new one that reuses its id.
+_UNNAMED_SOURCE: "weakref.WeakSet" = weakref.WeakSet()
+
+
+def _is_unnamed(camera) -> bool:
+    try:
+        return camera in _UNNAMED_SOURCE
+    except TypeError:  # not hashable or not weak-referenceable: just ask by name every time
+        return False
+
+
+def _remember_unnamed(camera) -> None:
+    try:
+        _UNNAMED_SOURCE.add(camera)
+    except TypeError:
+        pass
 
 
 def _pick_color(images):
@@ -134,7 +151,7 @@ async def read_rgb_image(camera: Camera, *, timeout: float = 5.0) -> NDArray[np.
     from viam.media.utils.pil import viam_to_pil_image
 
     color_image = None
-    if id(camera) not in _UNNAMED_SOURCE:
+    if not _is_unnamed(camera):
         images, _ = await asyncio.wait_for(
             camera.get_images(filter_source_names=["color"]), timeout=timeout
         )
@@ -146,7 +163,11 @@ async def read_rgb_image(camera: Camera, *, timeout: float = 5.0) -> NDArray[np.
         color_image = _pick_color(images)
         if color_image is None:
             raise ValueError("camera returned no color image")
-        _UNNAMED_SOURCE.add(id(camera))  # skip the wasted first call next time
+        if color_image.name != "color":
+            # Skip the wasted first call next time. A camera that does have a
+            # "color" source and only missed once keeps being asked for it by
+            # name, so its depth map is not fetched on every read from then on.
+            _remember_unnamed(camera)
 
     try:
         with viam_to_pil_image(color_image) as decoded:
