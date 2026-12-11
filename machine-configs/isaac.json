@@ -414,8 +414,7 @@
         "parent_prim": "/World/baseline_arm_left/wrist_3_link",
         "height": 480,
         "width": 640,
-        "world": "sim-world",
-        "depth": true
+        "world": "sim-world"
       }
     },
     {
@@ -461,8 +460,7 @@
         "parent_prim": "/World/baseline_arm_right/wrist_3_link",
         "height": 480,
         "width": 640,
-        "world": "sim-world",
-        "depth": true
+        "world": "sim-world"
       }
     },
     {
@@ -508,8 +506,7 @@
         "parent_prim": "/World/sky_arm/wrist_3_link",
         "height": 720,
         "width": 1280,
-        "world": "sim-world",
-        "depth": true
+        "world": "sim-world"
       }
     },
     {
@@ -555,8 +552,7 @@
         "parent_prim": "/World/broadcast_arm/wrist_3_link",
         "height": 720,
         "width": 1280,
-        "world": "sim-world",
-        "depth": true
+        "world": "sim-world"
       }
     }
   ],
