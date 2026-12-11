@@ -213,29 +213,71 @@ def test_no_stadium_colour_reads_as_the_ball(name, brightness):
     assert find_ball(np.full((480, 640, 3), rgb, dtype=np.uint8)) is None
 
 
-@pytest.mark.parametrize("name", sorted(stadium.MATERIALS))
-def test_stadium_colours_keep_a_margin_from_the_detector(name):
-    # The court's rule: anything within 40 degrees of the ball's hue must be clearly unsaturated.
-    r, g, b = stadium.MATERIALS[name]
+def hue_and_saturation(rgb):
+    r, g, b = rgb
     high, low = max(r, g, b), min(r, g, b)
     if high == low:
-        return
-    saturation = (high - low) / high
+        return 0.0, 0.0
     if high == r:
         hue = 60 * (((g - b) / (high - low)) % 6)
     elif high == g:
         hue = 60 * ((b - r) / (high - low) + 2)
     else:
         hue = 60 * ((r - g) / (high - low) + 4)
-    distance = min(abs(hue - 38.8), 360 - abs(hue - 38.8))
+    return hue, (high - low) / high
+
+
+def to_srgb(linear):
+    return linear * 12.92 if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055
+
+
+def distance_from_ball_hue(hue):
+    return min(abs(hue - 38.8), 360 - abs(hue - 38.8))
+
+
+# The one colour allowed nearer the ball's hue than the court's 40-degree rule: the
+# Knicks-orange seat rows, a red-orange kept 30 degrees or more from the ball's hue
+# (and so 5 or more outside the detector's 25) as it shows on screen, at any brightness.
+ACCENTS = {"seat_orange"}
+
+
+@pytest.mark.parametrize("name", sorted(stadium.MATERIALS))
+def test_stadium_colours_keep_a_margin_from_the_detector(name):
+    # The court's rule: anything within 40 degrees of the ball's hue must be clearly unsaturated.
+    hue, saturation = hue_and_saturation(stadium.MATERIALS[name])
+    if name in ACCENTS:
+        return  # checked on screen below
+    distance = distance_from_ball_hue(hue)
     assert distance >= 40 or saturation <= 0.3, f"{name}: hue {hue:.0f}, saturation {saturation:.2f}"
+
+
+@pytest.mark.parametrize("name", sorted(ACCENTS))
+@pytest.mark.parametrize("brightness", [0.4, 0.6, 1.0, 1.5, 2.0, 3.0])
+def test_the_orange_seats_stay_clear_of_the_detector_on_screen(name, brightness):
+    """Lighting that clips red pushes a red-orange toward yellow; it must still stay clear."""
+    shown = [to_srgb(min(1.0, c * brightness)) for c in stadium.MATERIALS[name]]
+    hue, saturation = hue_and_saturation(shown)
+    assert saturation > 0.6, "it should still read as orange"
+    assert distance_from_ball_hue(hue) >= 30, f"{name} at {brightness}x shows at hue {hue:.1f}"
+    rgb = [round(255 * c) for c in shown]
+    assert find_ball(np.full((480, 640, 3), rgb, dtype=np.uint8)) is None
+
+
+def test_the_seat_rows_alternate_knicks_blue_and_orange():
+    benches = {}
+    for b in stadium.boxes():
+        if b.part == "bench":
+            benches.setdefault(round(b.low[2], 3), set()).add(b.material)
+    rows = [benches[z] for z in sorted(benches)]
+    assert rows[0] == {"seat"} and rows[1] == {"seat_orange"}
+    assert all(r != rows[i + 1] for i, r in enumerate(rows[:-1]))
 
 
 def test_a_crowd_frame_has_no_ball_in_it():
     """A frame filled with fans' heads and jerseys, as the far stands look in a wide camera."""
     rng = np.random.default_rng(0)
     frame = np.zeros((480, 640, 3), dtype=np.uint8)
-    names = list(stadium.JERSEYS) + list(stadium.SKINS) + ["seat", "concrete"]
+    names = list(stadium.JERSEYS) + list(stadium.SKINS) + ["seat", "seat_orange", "concrete"]
     for y in range(0, 480, 16):
         for x in range(0, 640, 16):
             frame[y:y + 16, x:x + 16] = [round(255 * c) for c in stadium.MATERIALS[names[rng.integers(len(names))]]]
