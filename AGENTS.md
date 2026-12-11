@@ -81,6 +81,9 @@ Tasks are GitHub issues in this repo. **Issue #1 has the full spec and the task 
 - **Status = one label:** `blocked`, `ready`, `in progress` (has an assignee) or `in review` (an open pull request closes it). Closed means done.
 - Branch from `main`, open a pull request against `main` of **this fork** (not the upstream template), and put `Closes #<N>` in the description.
 - For work with no pull request (machine config, the submission), close the issue yourself when its checklist is done.
+- **Don't merge a pull request without tests and a review.** Both can be basic, but both must happen:
+  - **Tests:** code that can run without the simulator comes with tests in `tests/`, and `venv/bin/python -m pytest` passes on the branch. If something can only be checked on the machine, say in the pull request what you ran there and what you saw.
+  - **Review:** someone other than the author reads the diff and leaves a review or comment before the merge. Another agent session counts; the session that wrote the code does not. Don't merge your own pull request unreviewed, even when it is small or the deadline is close. Ask for a review in the pull request and move on to other work while you wait.
 - Post what the next person needs as a comment on your issue: home joint positions, ball colour and size, measured loop rates, anything you decided.
 
 What waits on what:
