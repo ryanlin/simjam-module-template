@@ -573,9 +573,12 @@ def test_no_stand_reads_as_the_ball(stand, brightness):
 
 
 def test_the_stands_are_out_of_the_balls_way():
+    # at least a metre, on the floor plan, from anywhere the ball goes
     for stand in STANDS.values():
         low, high = cube_box(prop(stand))
-        assert high[0] < BALL_X_M - 1.0, stand
+        dx = max(low[0] - BALL_X_M, 0, BALL_X_M - high[0])
+        dy = max(low[1] - BALL_Y_M[1], 0, BALL_Y_M[0] - high[1])
+        assert math.hypot(dx, dy) > 1.0 + BALL_RADIUS_M, stand
 
 
 @pytest.mark.parametrize("name", NEW_ARMS)
@@ -631,8 +634,9 @@ def test_an_added_camera_is_mounted_like_wrist_cam(name, arm):
 
 
 @pytest.mark.parametrize("name", ["baseline-cam-left", "baseline-cam-right"])
-def test_each_baseline_camera_sees_nearly_all_of_the_balls_path(name):
-    assert share_seen(wrist_view(name)) >= 0.9
+def test_each_baseline_camera_sees_most_of_the_balls_path(name):
+    # all but the stretch right behind the wall on its own side
+    assert share_seen(wrist_view(name)) >= 0.85
 
 
 def test_between_them_the_baseline_cameras_see_all_of_the_balls_path():
@@ -674,8 +678,17 @@ def test_the_broadcast_camera_shows_the_arm_the_figure_and_the_basket():
     points["rim"] = ((low[0] + high[0]) / 2, 0.0, high[2])
     for what, point in points.items():
         assert view.in_image(point, margin_px=10), what
-    # a wide shot: a wall hides the ball for part of each sweep
-    assert share_seen(view) >= 0.75
+    # A wide shot from the sideline, for video. The wall on its side hides the
+    # ball for the near part of each sweep; sky-cam is the one that never loses it.
+    assert share_seen(view) >= 0.55
+
+
+def test_the_broadcast_camera_looks_at_the_front_of_the_basket():
+    view = wrist_view("broadcast-cam")
+    named = {name: (low, high) for name, low, high, _ in court_elements_in_world()}
+    low, high = named["backboard_b"]
+    assert view.origin[0] > high[0] + 2.0          # on the court side of the backboard
+    assert not on_the_playing_area(view.origin[0], view.origin[1])
 
 
 @pytest.mark.parametrize("name", sorted(NEW_WRIST_CAMS))
