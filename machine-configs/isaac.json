@@ -38,7 +38,7 @@
           {
             "name": "stadium",
             "type": "usd",
-            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/d392361e35607bc89cbfea721b9b3c08a66dea07/assets/stadium.usda",
+            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/548b636430d9d1fdcb3eaca6e7ceaf4c5919c65b/assets/stadium.usda",
             "position": [
               0,
               0,
