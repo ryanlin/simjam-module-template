@@ -1,0 +1,172 @@
+# Agent guide: sim-lab-green
+
+Context for coding agents (and people) working in this repo. Read this first, then the issue you are picking up.
+
+## What this is
+
+Our team's entry for Viam's Sim Jam hackathon (Friday, December 11, 2026). Submissions close at **4:30 PM New York time**; after that, judges run our simulation on our machine. Prefer the simplest thing that works over the best thing.
+
+We are building a robot simulation in which **an arm with a wrist camera tracks a bouncing ball**. The entry is a Viam module written in Python:
+
+| | |
+| --- | --- |
+| Module | `hackathons:sim-lab-green` (already registered in the Viam registry) |
+| Model it provides | `hackathons:sim-lab-green:simjam-test`, a generic service |
+| Simulator | Isaac Sim on a Viam cloud GPU, through the `viam-labs:isaac-sim` module |
+| Machine | `team-green`, in the `hackathons` org, location "Sim Jam" |
+| Repo | a fork of `viam-devrel/simjam-module-template`; work lands on `main` here |
+
+## The task
+
+- **Scene:** the UR5e arm `pick-arm` with its wrist camera `wrist-cam`, and a ball that bounces along a path wider than the wrist camera's view. The ball and whatever it bounces on are props of the world component `sim-world`. The fixed `scene-cam` is only for watching.
+- **`run`:** the arm moves to keep the ball centred in the wrist camera image. It finds the ball from the camera image, not from simulator ground truth.
+- **Scoring:** after up to 2 s to find the ball, sample at about 10 Hz for 5 s of simulator time. For each sample, use the ball's true pose (the world's `get_prop_pose`) to check whether it projects inside the central 80% of the wrist image.
+- **Pass:** in that region for at least 90% of samples, and never outside it for more than 0.5 s in a row.
+- **Fail**, each with its own one-line summary: ball never found within 2 s; under 90% in region; a gap over 0.5 s; too few samples; an error or timeout.
+- **`reset`:** arm goes home, ball returns to its start, and the bounce restarts the same way every time.
+- **It must be able to fail:** with the arm held still, `run` returns `passed: false`.
+
+The thresholds are starting values. Keep them as named constants or service attributes.
+
+### DoCommand contract (set by the event; do not change it)
+
+Judges send these to the `simjam-test` service:
+
+| Command | Returns |
+| --- | --- |
+| `{"command": "reset"}` | `{"reset": true}` |
+| `{"command": "run"}` | `{"passed": bool, "summary": "<one line>", "metrics": {...}}` |
+| `{"command": "status"}` | the last `run` result |
+
+`run` in `src/models/simjam_test.py` already times the task, catches exceptions and stores the result. Our code goes in `reset` and `run_task`.
+
+### How judges score (100 points)
+
+| Question | Points |
+| --- | --- |
+| Can a developer who hasn't seen it run it from the README? | 35 |
+| Is it useful to other robotics developers, and can they build on it? | 20 |
+| Is the task a real test that resets and can fail? | 20 |
+| Is it fun or interesting? | 15 |
+| Does it run efficiently? | 10 |
+
+## Where things are
+
+| Path | What it is | Issue |
+| --- | --- | --- |
+| `src/main.py` | Module entry point. Leave it alone. | |
+| `src/models/simjam_test.py` | The service: `reset`, `run_task`, DoCommand handling | #7 |
+| `src/models/scoring.py` | Pass/fail and metrics from samples. Pure Python. | #4 |
+| `src/models/detect.py` | Find the ball in a camera image | #5 |
+| `src/models/track.py` | Control loop that moves the arm | #6 |
+| `tests/` | pytest tests; `src` is on the import path, so `from models.scoring import ...` | |
+| `machine-configs/isaac.json` | Copy of the machine config. Must match what `team-green` runs by the end. | #2, #3 |
+| `machine-configs/mujoco.json` | From the template; unused, we are on Isaac | |
+| `meta.json` | Module manifest for the registry | #8 |
+| `README.md` | What judges follow to run the entry | #8 |
+| `setup.sh`, `build.sh` | Used by Viam's cloud build. Change only if the build needs it. | |
+| `scripts/rename.py` | Already run once. Do not run it again. | |
+
+One file per issue, so parallel work doesn't collide. If you need to change a file another issue owns, say so in that issue first.
+
+## Tasks, owners and status
+
+Tasks are GitHub issues in this repo. **Issue #1 has the full spec and the task board.**
+
+- **Owner = assignee.** Claim an issue before starting: `gh issue edit <N> --add-assignee @me`. Don't start one that already has an assignee. Unassign yourself if you stop.
+- **Status = one label:** `blocked`, `ready`, `in progress` (has an assignee) or `in review` (an open pull request closes it). Closed means done.
+- Branch from `main`, open a pull request against `main` of **this fork** (not the upstream template), and put `Closes #<N>` in the description.
+- For work with no pull request (machine config, the submission), close the issue yourself when its checklist is done.
+- Post what the next person needs as a comment on your issue: home joint positions, ball colour and size, measured loop rates, anything you decided.
+
+What waits on what:
+
+| Issue | Waits on |
+| --- | --- |
+| #2 Scene, #3 Ball (to test), #4 Scoring, #5 Detection | nothing |
+| #6 Tracking | #2, #5 |
+| #7 Wiring | #3, #4, #6 |
+| #8 README | #2, #3, #7 |
+| #9 Release | #7 |
+| #10 Submit | #8, #9 |
+
+## Setup and commands
+
+```sh
+./setup.sh                              # creates venv/ and installs requirements.txt (viam-sdk==0.86.0)
+venv/bin/pip install -r requirements-dev.txt
+venv/bin/python -m pytest               # run the tests
+viam module lint-manifest               # check meta.json offline
+cd src && ../venv/bin/python -c "import main"   # the module imports
+```
+
+- Python 3.10 or newer. Don't use syntax or standard-library features newer than 3.10.
+- Everything in `requirements.txt` is bundled into the module by PyInstaller in the cloud build. Add runtime dependencies sparingly; put test-only ones in `requirements-dev.txt`.
+- Write tests for anything that can be tested without the simulator, and run them before opening a pull request.
+
+### Working with the machine
+
+Needs the Viam CLI and `viam login` with an account in the `hackathons` org.
+
+```sh
+viam machines list --organization hackathons --all        # find team-green and its IDs
+viam machines part list --machine=<machine-id>            # get the part ID
+viam machines part config --part <part-id>                # print the live config
+viam machines part logs --part <part-id>                  # module and server logs
+viam module reload --part-id <part-id>                    # build this checkout in the cloud and run it on the machine
+```
+
+The Viam MCP server at `https://app.viam.com/mcp` can also read and edit machine config and call component APIs, if your agent has it connected.
+
+Scripts that connect to the machine take the address and API key from environment variables. Never hard-code them.
+
+## The machine today
+
+`team-green` was set up from Viam's vision-pick example cell. We keep its world and build our scene in it. Issue #2 does the cleanup; until it is closed, expect the example's parts to still be there.
+
+| Keep | Remove (example only) |
+| --- | --- |
+| `sim-world` (`viam-labs:isaac-sim:world`) | eight `red_*` / `blue_*` cube props |
+| `pick-arm` (UR5e, `viam-labs:isaac-sim:arm`) | three bins: `red-bin`, `blue-bin`, `clear-bin` and their `*-bin_*` props |
+| `wrist-cam` (640x480, depth, on the arm's `wrist_3_link`) | `pick-gripper` (Robotiq 2F-85), if the camera mount survives without it |
+| `scene-cam` (1280x720, fixed) | vision services `shapes`, `shape-segments`, `objects` |
+| `world-state` (world state store service) | `shape-grasps`, `object-grasps` and the modules only they use |
+| `table` (0.9 x 1.3 m, top near z = 0), if the ball bounces on it | |
+
+`pick-arm` is configured with `max_joint_deg_s: 30`, which is too slow for tracking; #2 raises it.
+
+## Rules that prevent lost work
+
+1. **One person edits the `team-green` config at a time.** Saving any config change resets the whole cell: the arm goes home, the gripper reopens, and a move in flight fails. Announce it in your issue before editing, and never edit while someone is running the task.
+2. **Only the owner of #9 publishes.** Do not run `viam module build start`, `viam module create` or `viam module upload`. Each version number can be used once, and the judged machine runs the latest full release.
+3. **There is one machine.** `viam module reload` replaces the running module for everyone. Tell the team before you use it.
+4. **No secrets in Git or issues.** The repo and its issues are public. No API keys, key IDs or passwords. `.gitignore` blocks `.env*` and `viam.json`.
+5. **No meshes or USD files in Git.** `.gitignore` blocks them; the event asks for assets to be uploaded to the Viam registry instead.
+6. **Don't stop the simulation to save money** while others are working. Restarting takes minutes. It stops by itself after 60 minutes with no movement.
+7. **Don't run `scripts/rename.py`**, and don't change the module ID or model name.
+
+## Isaac Sim facts we have checked
+
+From the module's source and README (https://github.com/viam-modules/viam-isaac-sim). The machine pins the module to `0.0.7-rc6`, while that README describes the main branch, so confirm an attribute exists on the pinned version before relying on it.
+
+- Configure exactly one world; every simulated component points at it with `"world": "sim-world"`.
+- Props are `cube` or `usd` only. There is no sphere primitive.
+- Cubes and obstacles get `restitution = 0.0`, hard-coded. A bouncing ball therefore has to be a `usd` prop that carries its own physics material (`physics:restitution`, with `physxMaterial:restitutionCombineMode = "max"` so its value wins over the surface it hits).
+- A `usd` prop's `usd_path` must be readable from the cloud GPU machine.
+- World DoCommands: `reset` (arms home, props to spawn), `status` (includes `sim_time_s` and performance), `play`, `pause`, `get_prop_pose`, `set_prop_pose`, `park_props`, `add_usd`.
+- `set_prop_pose` and `park_props` zero the prop's linear and angular velocity.
+- `get_prop_pose` returns the true world pose in metres. Machine config frames use millimetres.
+- Editing `props` applies without a module restart but resets the world. Changing a camera's `parent_prim`, `width` or `height` needs a module restart.
+- Viam camera axes: X right, Y down, Z out of the lens.
+- The simulator can run slower than real time. Measure durations with `sim_time_s` from the world's `status`, not the wall clock.
+- Props are invisible to the motion planner. Direct joint moves (`MoveToJointPositions`) ignore obstacles entirely, so clamp joint targets yourself.
+- The first start, and the first run after some scene changes, can take several minutes while shaders build. Watch the machine's LOGS tab.
+
+## References
+
+- Isaac module (attributes, DoCommands, examples): https://github.com/viam-modules/viam-isaac-sim
+- Isaac example cells: https://github.com/viam-labs/example-isaac-simulations
+- Example Sim Jam submission: https://github.com/viam-devrel/robot-arm-clock-simjam-module
+- Viam Python SDK: https://python.viam.dev
+- Viam docs: https://docs.viam.com
+- Submission form (issue #10): https://github.com/viamrobotics/sim-jam/issues/new?template=submission.yml
