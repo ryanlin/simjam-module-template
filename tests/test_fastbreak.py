@@ -182,6 +182,8 @@ class World:
     async def do_command(self, command):
         name = command["command"]
         self.commands.append(name)
+        if name == "status":
+            return {"sim_time": self.now, "playing": True}
         if name == "reset":
             self.position = {k: list(v) for k, v in self.spawn.items()}
             self.gliding = {b.FB_FIGURE, "ball"}
@@ -231,14 +233,14 @@ def test_the_whole_play_runs_jumps_scores_and_ends_where_it_should():
     takeoff = b.takeoff_point(HOOP, START)
 
     assert result["scored"] is True and result["fast_break"] is True
-    assert stages == ["launch", "run", "jump", "shot", "drop", "done"]
+    assert stages == ["launch", "run", "gather", "jump", "shot", "drop", "done"]
     assert world.commands[0] == "reset"                               # the launch
     assert result["hoop"] == pytest.approx(HOOP) and result["hoop_from"] == "court"
     assert world.position[b.FB_FIGURE] == pytest.approx(takeoff)        # he landed where he took off
     assert world.position["ball"] == pytest.approx((HOOP[0], HOOP[1], b.BALL_RADIUS_M))
     assert any(prop == "ball" and position == pytest.approx(HOOP) for prop, position in world.placed)
     assert max(p[2] for prop, p in world.placed if prop == b.FB_FIGURE) == pytest.approx(b.FB_JUMP_HEIGHT_M)
-    assert result["updates"] < 25                                     # few commands: the run itself costs none
+    assert result["updates"] < 70  # one ball placement per running sample; figure keeps gliding
     assert json.loads(json.dumps(result)) == result
 
 
@@ -317,3 +319,44 @@ def test_the_run_fails_when_the_cameras_do_their_job_but_he_does_not_score(rigs)
 
 
 rigs = mr.rigs
+
+
+@pytest.mark.parametrize("fraction", [0, 0.25, 0.5, 0.75, 1])
+def test_scripted_dribble_follows_the_figure_and_clears_the_floor(fraction):
+    feet = (8.0, 0.0, 0.0)
+    ball = b.fastbreak_dribble_position(feet, fraction * b.FB_DRIBBLE_PERIOD_S)
+    assert ball[:2] == pytest.approx(b.add(feet, b.FB_HAND_OFFSET_M)[:2])
+    assert b.BALL_RADIUS_M <= ball[2] <= b.FB_HAND_OFFSET_M[2]
+    if fraction == 0.5:
+        assert ball[2] == pytest.approx(b.BALL_RADIUS_M)
+    if fraction in (0, 1):
+        assert ball == pytest.approx(b.add(feet, b.FB_HAND_OFFSET_M))
+
+
+def test_running_ball_dribbles_and_is_gathered_before_the_jump():
+    world = World()
+    snapshots = {}
+    show = b.FastBreak(world, sleep=world.sleep, clock=world.clock,
+                       on_stage=lambda stage: snapshots.update({stage: (len(world.placed), dict(world.position))}))
+    asyncio.run(show.run())
+    gather_index = snapshots["gather"][0]
+    running_ball = [p for name, p in world.placed[:gather_index] if name == "ball"]
+    assert len(running_ball) >= 10
+    assert min(p[2] for p in running_ball) == pytest.approx(b.BALL_RADIUS_M)
+    assert max(p[0] for p in running_ball) - min(p[0] for p in running_ball) > 5
+    assert not any(name == b.FB_FIGURE for name, _ in world.placed[:gather_index])
+    _, at_jump = snapshots["jump"]
+    assert at_jump["ball"] == pytest.approx(b.add(at_jump[b.FB_FIGURE], b.FB_HAND_OFFSET_M))
+
+
+def test_dribble_uses_simulator_time_and_rejects_backwards_clock():
+    world = World()
+    original = world.do_command
+    times = iter([1.0, 0.5])
+    async def command(cmd):
+        if cmd["command"] == "status":
+            return {"sim_time": next(times)}
+        return await original(cmd)
+    world.do_command = command
+    with pytest.raises(RuntimeError, match="backwards"):
+        asyncio.run(play(world)[0].run())
