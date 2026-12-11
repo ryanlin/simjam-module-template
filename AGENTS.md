@@ -65,6 +65,8 @@ Judges send these to the `simjam-test` service:
 | `tests/` | pytest tests; `src` is on the import path, so `from models.scoring import ...` | |
 | `machine-configs/isaac.json` | Copy of the machine config. Must match what `team-green` runs by the end. | #2, #3 |
 | `assets/ball.usda` | The bouncing ball, loaded by `sim-world` from a URL | #3 |
+| `assets/court.usda` | The basketball court. Generated: change `scripts/make_court.py` and run it, don't edit the file. | #24 |
+| `scripts/make_court.py` | Writes `assets/court.usda` from the NBA's regulation dimensions | #24 |
 | `machine-configs/mujoco.json` | From the template; unused, we are on Isaac | |
 | `meta.json` | Module manifest for the registry | #8 |
 | `README.md` | What judges follow to run the entry | #8 |
@@ -142,6 +144,19 @@ Scripts that connect to the machine take the address and API key from environmen
 | `wall_left`, `wall_right` | fixed cube props at y = +1.1 and y = -1.1 that the ball rebounds off |
 | `world-state` | world state store service |
 
+Added by #24. **In `machine-configs/isaac.json`; on `team-green` only once #24's machine checklist is done.** None of it is used by the task.
+
+| Name | What it is |
+| --- | --- |
+| `court` | `usd` prop from `assets/court.usda` (tag `court-asset-1`): a regulation NBA court with no physics. Placed at x = -8.5344 m so the free-throw line is at x = 0, under `pick-arm`; the hoop is at (4.19, 0, 3.05). Floor markings are 2 to 8 mm above the ground plane. |
+| `baseline-arm-left`, `baseline-arm-right` | UR5e copies of `pick-arm` at (3.2, 1.2) and (3.2, -0.9) m, facing back at the ball: home pan +20 and -20 degrees (pan 0 faces -x) |
+| `baseline-cam-left`, `baseline-cam-right` | Their wrist cameras, set up like `wrist-cam`. About 1.25 m from the ball's line; together they see all of its path, each alone about 80%. |
+| `sky-cam` | 1280x720, fixed at (0.6, 0, 5.0) m looking down at the lane |
+| `broadcast-cam` | 1280x720, fixed at (-5.5, -1.5, 3.4) m: arm, ball, figure and basket in one view |
+| `camera_idle_sec: 2` on `sim-world` | A camera unread for 2 s stops rendering. Without it the four extra cameras would each add 11 to 17 ms to every step. |
+
+The base positions are not mirror images because the wrist camera sits 0.13 m to one side of the arm; the two cameras end up at y = +0.90 and -0.85 m.
+
 Numbers the code needs:
 
 | | |
@@ -176,6 +191,7 @@ From the module's source and README (https://github.com/viam-modules/viam-isaac-
 - Configure exactly one world; every simulated component points at it with `"world": "sim-world"`.
 - Props are `cube` or `usd` only. There is no sphere primitive.
 - Cubes and obstacles get `restitution = 0.0`, hard-coded. A bouncing ball therefore has to be a `usd` prop that carries its own physics material (`physics:restitution`, with `physxMaterial:restitutionCombineMode = "max"` so its value wins over the surface it hits).
+- A `usd` prop with no `PhysicsRigidBodyAPI` or `PhysicsCollisionAPI` is scenery: it renders, and nothing collides with it. That is how the court is added without touching the ball's bounce.
 - A `usd` prop's `usd_path` must be readable from the cloud GPU machine. An `https://raw.githubusercontent.com/...` URL works. The config pins the ball to a commit (tagged `ball-asset-2`), so editing `assets/ball.usda` has no effect until the URL in the config is changed too.
 - World DoCommands: `reset` (arms home, props to spawn), `status` (includes `sim_time`, in seconds, and performance), `play`, `pause`, `get_prop_pose`, `set_prop_pose`, `park_props`, `add_usd`.
 - `set_prop_pose` and `park_props` zero the prop's linear and angular velocity.
