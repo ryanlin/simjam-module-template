@@ -27,9 +27,9 @@
           {
             "name": "court",
             "type": "usd",
-            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/d30f7b42433e1ea5c52437835b73e2fa89dab64c/assets/court.usda",
+            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/7e6922845f2131d2036a9063240d045c54f22334/assets/court.usda",
             "position": [
-              -8.5344,
+              14.9256,
               0,
               0
             ],
@@ -41,7 +41,7 @@
               -0.9,
               0.6
             ],
-            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/0dc254ff81f53c2baeb471f3b42cb4c4934277ba/assets/ball.usda",
+            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/c79829eed7846cdf74a7734701eac611f08c1935/assets/ball.usda",
             "type": "usd",
             "name": "ball"
           },
@@ -212,6 +212,94 @@
               0.36,
               0.28
             ]
+          },
+          {
+            "name": "stand_left",
+            "type": "cube",
+            "fixed": true,
+            "size": 1,
+            "position": [
+              -0.3,
+              1.7,
+              0.5
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              1.0
+            ],
+            "color": [
+              0.2,
+              0.22,
+              0.26
+            ],
+            "world_state": false
+          },
+          {
+            "name": "stand_right",
+            "type": "cube",
+            "fixed": true,
+            "size": 1,
+            "position": [
+              -0.3,
+              -1.7,
+              0.5
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              1.0
+            ],
+            "color": [
+              0.2,
+              0.22,
+              0.26
+            ],
+            "world_state": false
+          },
+          {
+            "name": "sky_tower",
+            "type": "cube",
+            "fixed": true,
+            "size": 1,
+            "position": [
+              -3.4,
+              1.0,
+              2.0
+            ],
+            "scale": [
+              0.4,
+              0.4,
+              4.0
+            ],
+            "color": [
+              0.2,
+              0.22,
+              0.26
+            ],
+            "world_state": false
+          },
+          {
+            "name": "broadcast_tower",
+            "type": "cube",
+            "fixed": true,
+            "size": 1,
+            "position": [
+              -2.5,
+              -4.5,
+              1.75
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              3.5
+            ],
+            "color": [
+              0.2,
+              0.22,
+              0.26
+            ],
+            "world_state": false
           }
         ],
         "headless": true,
@@ -290,19 +378,19 @@
       "frame": {
         "parent": "world",
         "translation": {
-          "x": 3200,
-          "y": 1200,
-          "z": 0
+          "x": -300,
+          "y": 1700,
+          "z": 1000
         }
       },
       "attributes": {
         "max_joint_deg_s": 120,
         "world": "sim-world",
         "initial_joint_positions_deg": [
-          20,
+          120,
           -90,
           90,
-          -173,
+          -146,
           -90,
           0
         ],
@@ -337,19 +425,19 @@
       "frame": {
         "parent": "world",
         "translation": {
-          "x": 3200,
-          "y": -900,
-          "z": 0
+          "x": -300,
+          "y": -1700,
+          "z": 1000
         }
       },
       "attributes": {
         "max_joint_deg_s": 120,
         "world": "sim-world",
         "initial_joint_positions_deg": [
-          -20,
+          225,
           -90,
           90,
-          -173,
+          -149,
           -90,
           0
         ],
@@ -378,26 +466,77 @@
       }
     },
     {
+      "name": "sky-arm",
+      "api": "rdk:component:arm",
+      "model": "viam-labs:isaac-sim:arm",
+      "frame": {
+        "parent": "world",
+        "translation": {
+          "x": -3400,
+          "y": 1000,
+          "z": 4000
+        }
+      },
+      "attributes": {
+        "max_joint_deg_s": 120,
+        "world": "sim-world",
+        "initial_joint_positions_deg": [
+          165,
+          -90,
+          90,
+          -138,
+          -90,
+          0
+        ],
+        "max_joint_deg_s2": 480,
+        "asset": "ur5e"
+      }
+    },
+    {
       "name": "sky-cam",
       "api": "rdk:component:camera",
       "model": "viam-labs:isaac-sim:camera",
       "frame": {
-        "parent": "world",
+        "parent": "sky-arm",
         "translation": {
-          "x": 600,
-          "y": 0,
-          "z": 5000
+          "y": 150,
+          "x": 0,
+          "z": 30
         }
       },
       "attributes": {
-        "target": [
-          1.5,
-          0,
-          0.3
-        ],
+        "parent_prim": "/World/sky_arm/wrist_3_link",
         "height": 720,
         "width": 1280,
-        "world": "sim-world"
+        "world": "sim-world",
+        "depth": true
+      }
+    },
+    {
+      "name": "broadcast-arm",
+      "api": "rdk:component:arm",
+      "model": "viam-labs:isaac-sim:arm",
+      "frame": {
+        "parent": "world",
+        "translation": {
+          "x": -2500,
+          "y": -4500,
+          "z": 3500
+        }
+      },
+      "attributes": {
+        "max_joint_deg_s": 120,
+        "world": "sim-world",
+        "initial_joint_positions_deg": [
+          240,
+          -90,
+          90,
+          -160,
+          -90,
+          0
+        ],
+        "max_joint_deg_s2": 480,
+        "asset": "ur5e"
       }
     },
     {
@@ -405,22 +544,19 @@
       "api": "rdk:component:camera",
       "model": "viam-labs:isaac-sim:camera",
       "frame": {
-        "parent": "world",
+        "parent": "broadcast-arm",
         "translation": {
-          "x": -5500,
-          "y": -1500,
-          "z": 3400
+          "y": 150,
+          "x": 0,
+          "z": 30
         }
       },
       "attributes": {
-        "target": [
-          2.5,
-          0,
-          1.4
-        ],
+        "parent_prim": "/World/broadcast_arm/wrist_3_link",
         "height": 720,
         "width": 1280,
-        "world": "sim-world"
+        "world": "sim-world",
+        "depth": true
       }
     }
   ],
