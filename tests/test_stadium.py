@@ -247,7 +247,7 @@ def test_the_broadcast_camera_sees_the_crowd():
 # --- what it leaves alone --------------------------------------------------------
 
 def test_the_brunson_figure_is_unchanged():
-    """#39 is out of scope for the figure: same parts, places and sizes as on main before it."""
+    """#39 leaves the figure alone: its parts are still in the config and fixed, and the stadium has nothing of his."""
     props = {p["name"]: p for p in scene.world()["props"]}
     for name in BRUNSON_PARTS:
         assert name in props, name
