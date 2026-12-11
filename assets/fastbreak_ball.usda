@@ -1,0 +1,62 @@
+#usda 1.0
+(
+    defaultPrim = "ball"
+    doc = "Regulation basketball for the fast break in the sim-lab-green Sim Jam entry: no gravity, launched with the figure that carries it. Hand-written; Apache-2.0."
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "ball" (
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "PhysxRigidBodyAPI"]
+)
+{
+    # A size 7 basketball: 29.5 in around (radius 0.119 m), 0.62 kg.
+    float physics:mass = 0.62
+    # No gravity: the ball rides beside the figure's hand at the same launch velocity
+    # (assets/brunson.usda), and stays where the play puts it. A world reset restores
+    # the velocity, which is what starts the play.
+    bool physxRigidBody:disableGravity = 1
+    float physxRigidBody:linearDamping = 0
+    vector3f physics:velocity = (-3, 0, 0)
+    vector3f physics:angularVelocity = (0, 0, 0)
+
+    def Sphere "geom" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        double radius = 0.119
+        float3[] extent = [(-0.119, -0.119, -0.119), (0.119, 0.119, 0.119)]
+        color3f[] primvars:displayColor = [(1, 0.3, 0)]
+        rel material:binding = </ball/orange>
+        rel material:binding:physics = </ball/bouncy>
+    }
+
+    def Material "orange"
+    {
+        token outputs:surface.connect = </ball/orange/shader.outputs:surface>
+
+        def Shader "shader"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (1, 0.3, 0)
+            color3f inputs:emissiveColor = (0.5, 0.15, 0)
+            float inputs:roughness = 0.6
+            token outputs:surface
+        }
+    }
+
+    # The Isaac module gives every cube and obstacle restitution 0. "max" makes
+    # this ball's restitution the one PhysX uses on contact, so it bounces on
+    # any surface.
+    def Material "bouncy" (
+        prepend apiSchemas = ["PhysicsMaterialAPI", "PhysxMaterialAPI"]
+    )
+    {
+        float physics:restitution = 1.0
+        float physics:staticFriction = 0
+        float physics:dynamicFriction = 0
+        uniform token physxMaterial:restitutionCombineMode = "max"
+        # No friction, so floor contacts don't slow the sideways travel or add spin.
+    uniform token physxMaterial:frictionCombineMode = "min"
+    }
+}

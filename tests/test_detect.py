@@ -230,6 +230,16 @@ def test_read_rgb_image_without_a_color_source_raises():
         asyncio.run(read_rgb_image(camera))
 
 
+def test_read_rgb_image_reads_a_colour_only_camera_named_after_itself():
+    # the added court cameras have no depth, and their one image is named after the camera
+    picture = scene((320, 240, 27, DEFAULT_BALL_COLOR))
+    camera = FakeCamera([named_image("baseline-cam-left", picture)])
+    rgb = asyncio.run(read_rgb_image(camera))
+    assert np.array_equal(rgb, picture)
+    again = asyncio.run(read_rgb_image(camera))
+    assert np.array_equal(again, picture)
+
+
 def test_read_rgb_image_with_undecodable_data_raises_value_error():
     from viam.media.video import CameraMimeType, NamedImage
 
