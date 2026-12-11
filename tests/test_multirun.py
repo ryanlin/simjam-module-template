@@ -235,3 +235,14 @@ def test_the_result_is_plain_json(rigs):
     result = go(world, two_cameras(world, rigs), Params(layup=True), make_layup=lambda: Layup())
     assert json.loads(json.dumps(result)) == result
     assert set(result) == {"passed", "summary", "metrics"}
+
+
+def test_the_run_tells_the_director_camera_which_camera_is_active(rigs):
+    from models import live_view
+
+    live_view.clear()
+    world = World()
+    rigs.world = world
+    result = go(world, [View("a", Cam(), Arm(world))], Params(layup=False))
+    assert live_view.get_active() == result["metrics"]["active_camera"] == "a"
+    live_view.clear()

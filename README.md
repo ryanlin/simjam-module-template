@@ -22,7 +22,7 @@ Stop the simulation from the machine's page when you're done. It also stops by i
 
 ## Run the task
 
-Send these to the `simjam-test` service: on the CONFIGURE or CONTROL tab, open its card and use the DoCommand box. Watch `broadcast-cam` while it runs; it shows the whole play from the side.
+Send these to the `simjam-test` service: on the CONFIGURE or CONTROL tab, open its card and use the DoCommand box. `reset` and `run` are all you need. Watch the `director-cam` card while it runs (see [Watch it](#watch-it-the-director-camera) below).
 
 | Command | Returns |
 | --- | --- |
@@ -33,6 +33,21 @@ Send these to the `simjam-test` service: on the CONFIGURE or CONTROL tab, open i
 | `{"command": "detect"}` | Where the ball is in the court-level camera's image right now. Moves nothing. |
 
 `reset` puts the figure and the ball back at centre court and sends every arm home. Nothing moves until `run`. Send it before each `run`. After a `run` the figure and ball go back to centre court by themselves a moment later, but only `reset` sends the arms home.
+
+### Watch it: the director camera
+
+`director-cam` is one camera card that always shows the camera that has the ball. You don't pick a camera; it cuts between them by itself.
+
+1. On the CONTROL tab, open the `director-cam` card and turn on its live view. Close the other camera cards: every open camera stream slows the run.
+2. Send `reset` to `simjam-test`. The card shows the court-level camera, `wrist-cam`, looking up the court at the figure. The name of the camera being shown is written in the top-left corner of the picture.
+3. Send `run`. The picture follows the ball down the court. When the camera being shown has not seen the ball for 0.4 seconds and another camera still sees it, the picture cuts to that camera and the name in the corner changes. That is the same switch the run reports as `switches` and `active_camera`.
+4. After the run the card stays on the last camera until the next `reset`.
+
+During a run the card updates about twice a second, because it shows the pictures the run itself is reading; watching it costs the run nothing. To ask which camera is on, send `{"command": "showing"}` to `director-cam`.
+
+To watch the whole play from one fixed viewpoint instead, open `broadcast-cam` (from the side) or `scene-cam` (the whole court).
+
+### What `run` does
 
 `run` takes 10 to 15 seconds and does this:
 
@@ -123,13 +138,14 @@ These are the ones the config sets. All have defaults.
 
 | Camera | On | Part of `run`? | What it shows |
 | --- | --- | --- | --- |
+| `director-cam` | none: it shows another camera's picture | It follows the run | Whichever camera has the ball, with that camera's name in the corner. The one to watch. |
 | `wrist-cam` | `pick-arm`, behind the baseline at court level | Yes | Looking up the court. It sees him coming the whole way. |
 | `sky-cam` | `sky-arm`, on a 4 m tower behind the baseline | Yes | Looking down on the basket. It takes over for the shot. |
 | `broadcast-cam` | `broadcast-arm`, on a 4.5 m tower at the sideline | No | The whole play from the side. Use this one to watch and for video. |
 | `baseline-cam-left`, `baseline-cam-right` | `baseline-arm-left` and `baseline-arm-right`, on 2 m stands at the sidelines, 8.4 m up the court from the baseline | Yes | Facing half court at the start, each from its own side. They follow him down the court and can take over for the shot. |
 | `scene-cam` | nothing: a fixed camera | No | The whole court from above and behind the near basket |
 
-Each camera that takes part is read once per loop, which slows the loop: with these four it runs at about 2 Hz, and the run fails below 1.5 Hz. To add or remove one, edit the `cameras` list; each entry needs its arm's `base_m`.
+Each camera that takes part is read once per loop, which slows the loop: with these four it runs at about 2 Hz, and the run fails below 1.5 Hz. To add or remove one, edit the `cameras` list; each entry needs its arm's `base_m`. List the same cameras in `director-cam`'s `cameras` attribute so it can show them.
 
 A camera that nobody has read for 2 seconds stops rendering (`camera_idle_sec` on `sim-world`), so the cameras you aren't watching cost nothing.
 
@@ -153,6 +169,7 @@ A camera that nobody has read for 2 seconds stops rendering (`camera_idle_sec` o
 | [`src/models/brunson.py`](src/models/brunson.py) | The play (`FastBreak`): wait for him to reach the take-off point, then the jump, the shot and the ball's fall |
 | [`src/models/multicam.py`](src/models/multicam.py) | One tracker per camera arm, stepped together |
 | [`src/models/director.py`](src/models/director.py) | Chooses the active camera and decides when to switch |
+| [`src/models/director_cam.py`](src/models/director_cam.py) | The `director-cam` camera: shows the active camera's picture, labelled, at one fixed size |
 | [`src/models/detect.py`](src/models/detect.py) | Finds the ball in a camera image by colour |
 | [`src/models/track.py`](src/models/track.py) | Turns ball sightings into joint targets. Each arm acts as a pan-tilt head: the base joint pans, a wrist joint tilts. |
 | [`src/models/camera_pose.py`](src/models/camera_pose.py) | Converts the ball's true position into a camera's frame, for scoring |

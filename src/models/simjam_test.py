@@ -78,7 +78,7 @@ from viam.resource.types import Model, ModelFamily
 from viam.services.generic import Generic
 from viam.utils import ValueTypes, struct_to_dict
 
-from models import brunson, multirun, scoring, track
+from models import brunson, live_view, multirun, scoring, track
 from models.camera_pose import world_to_camera
 from models.detect import find_ball, read_rgb_image
 
@@ -229,6 +229,7 @@ class SimJamTest(Generic, EasyResource):
         # The world's reset sends the arm to its configured start pose and the ball back
         # to its spawn pose with its launch velocity, so the bounce replays the same way.
         await self.world.do_command({"command": "reset"})
+        live_view.set_active(None)  # the director camera goes back to its default view
         # Fixed props may not move back on a world reset; the Brunson show (#21) moves the figure.
         if self.multi.play == "fast_break":
             # The fast break's figure and ball are launched by the world reset. Pin them at

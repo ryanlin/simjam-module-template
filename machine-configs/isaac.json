@@ -468,6 +468,19 @@
         "width": 1280,
         "world": "sim-world"
       }
+    },
+    {
+      "name": "director-cam",
+      "api": "rdk:component:camera",
+      "model": "hackathons:sim-lab-green:director-cam",
+      "attributes": {
+        "cameras": [
+          "wrist-cam",
+          "sky-cam",
+          "baseline-cam-left",
+          "baseline-cam-right"
+        ]
+      }
     }
   ],
   "services": [
