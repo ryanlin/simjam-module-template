@@ -9,14 +9,35 @@ Judges and the Sim Jam check script send this service three DoCommands:
 The read-only {"command": "detect"} command reports the ball in the current
 wrist-camera image without resetting the world or moving the arm.
 
-Write your task in `run_task`, and anything your scene needs before a run in
-`reset`. Add attributes and dependencies as your scene needs them.
+The task: the arm turns its wrist camera to follow a bouncing ball. `run_task`
+first waits until the arm has locked on to the ball, then scores a fixed
+stretch of simulator time: at each check it asks the simulator where the ball
+really is and works out whether that lands in the central region of the wrist
+camera image. The arm itself only ever sees the camera image.
+
+Attributes (all optional):
+
+    world            name of the Isaac world component      (default "sim-world")
+    arm              name of the arm                        (default "pick-arm")
+    camera           name of the wrist camera               (default "wrist-cam")
+    ball             name of the ball prop in the world     (default "ball")
+    track            false leaves the arm still, to see a failing run (default true)
+    region_fraction  central share of the image that counts (default 0.8)
+    min_fraction     share of checks that must be in it     (default 0.9)
+    max_gap_s        longest allowed stretch outside it     (default 0.5)
+    window_s         scored simulator seconds               (default 5.0)
+    acquire_s        simulator seconds allowed to lock on   (default 3.0)
 """
 
+import asyncio
+import io
 import time
-from typing import ClassVar, Mapping, Optional, Sequence, Tuple
+from typing import ClassVar, List, Mapping, Optional, Sequence, Tuple
 
+import numpy as np
+from PIL import Image
 from typing_extensions import Self
+from viam.components.arm import Arm
 from viam.components.camera import Camera
 from viam.components.generic import Generic as GenericComponent
 from viam.logging import getLogger
@@ -28,9 +49,18 @@ from viam.resource.types import Model, ModelFamily
 from viam.services.generic import Generic
 from viam.utils import ValueTypes, struct_to_dict
 
+from models import scoring, track
+from models.camera_pose import world_to_camera
 from models.detect import find_ball, read_rgb_image
 
 LOGGER = getLogger(__name__)
+
+
+def _fmt(pixel) -> str:
+    return f"({pixel[0]:6.0f},{pixel[1]:5.0f})" if pixel else "     none    "
+
+LOCK_SAMPLES = 3      # checks in a row with the ball in the region before scoring starts
+MAX_WALL_S = 60.0     # give up if the simulator clock stops advancing
 
 
 class SimJamTest(Generic, EasyResource):
@@ -38,8 +68,10 @@ class SimJamTest(Generic, EasyResource):
     MODEL: ClassVar[Model] = Model(ModelFamily("hackathons", "sim-lab-green"), "simjam-test")
 
     world: GenericComponent
+    arm: Arm
     camera: Camera
     last_result: Optional[dict] = None
+    trace: Optional[list] = None  # set to a list to collect one line per loop (scripts/track_live.py)
 
     @classmethod
     def new(cls, config: ComponentConfig, dependencies: Mapping[ResourceName, ResourceBase]) -> Self:
@@ -49,23 +81,32 @@ class SimJamTest(Generic, EasyResource):
 
     @classmethod
     def validate_config(cls, config: ComponentConfig) -> Tuple[Sequence[str], Sequence[str]]:
-        """Check the attributes and return the names of the resources this service depends on.
-
-        viam-server starts the required dependencies first and passes them to
-        `new` and `reconfigure`. TODO: add the arm when tracking is wired.
-        """
+        """Check the attributes and return the names of the resources this service depends on."""
         attrs = struct_to_dict(config.attributes)
-        world = str(attrs.get("world", "sim-world"))
-        camera = str(attrs.get("camera", "wrist-cam"))
-        return [world, camera], []
+        for key, low, high in (("region_fraction", 0.0, 1.0), ("min_fraction", 0.0, 1.0)):
+            if key in attrs and not low < float(attrs[key]) <= high:
+                raise ValueError(f"{key} must be above {low} and at most {high}")
+        for key in ("max_gap_s", "window_s", "acquire_s"):
+            if key in attrs and float(attrs[key]) <= 0:
+                raise ValueError(f"{key} must be positive")
+        return [
+            str(attrs.get("world", "sim-world")),
+            str(attrs.get("arm", "pick-arm")),
+            str(attrs.get("camera", "wrist-cam")),
+        ], []
 
     def reconfigure(self, config: ComponentConfig, dependencies: Mapping[ResourceName, ResourceBase]) -> None:
         attrs = struct_to_dict(config.attributes)
-        world = str(attrs.get("world", "sim-world"))
-        camera = str(attrs.get("camera", "wrist-cam"))
-        self.world = dependencies[GenericComponent.get_resource_name(world)]
-        self.camera = dependencies[Camera.get_resource_name(camera)]
-        # TODO: read your other attributes and dependencies here.
+        self.world = dependencies[GenericComponent.get_resource_name(str(attrs.get("world", "sim-world")))]
+        self.arm = dependencies[Arm.get_resource_name(str(attrs.get("arm", "pick-arm")))]
+        self.camera = dependencies[Camera.get_resource_name(str(attrs.get("camera", "wrist-cam")))]
+        self.ball = str(attrs.get("ball", "ball"))
+        self.track_enabled = bool(attrs.get("track", True))
+        self.region_fraction = float(attrs.get("region_fraction", scoring.REGION_FRACTION))
+        self.min_fraction = float(attrs.get("min_fraction", scoring.MIN_FRACTION))
+        self.max_gap_s = float(attrs.get("max_gap_s", scoring.MAX_GAP_S))
+        self.window_s = float(attrs.get("window_s", scoring.WINDOW_S))
+        self.acquire_s = float(attrs.get("acquire_s", 3.0))
 
     async def detect_ball(self, *, timeout: Optional[float] = None) -> dict:
         """Detect once using the camera; this command does not move anything."""
@@ -86,21 +127,109 @@ class SimJamTest(Generic, EasyResource):
 
     async def reset(self) -> dict:
         """Put the scene back to its starting state."""
-        # The world's own reset sends arms home and props back to their spawn poses.
+        # The world's reset sends the arm to its configured start pose and the ball back
+        # to its spawn pose with its launch velocity, so the bounce replays the same way.
         await self.world.do_command({"command": "reset"})
+        await track.go_home(self.arm)
         self.last_result = None
-        # TODO: anything else your scene needs before a run.
         return {"reset": True}
 
-    async def run_task(self) -> dict:
-        """Your task: drive the robot once, then decide whether it passed.
+    async def _sim_time(self) -> float:
+        return float((await self.world.do_command({"command": "status"}))["sim_time"])
 
-        Return {"passed": bool, "summary": "<one line>", "metrics": {...}}.
-        `run` adds the run time to metrics, so you don't need to time it.
-        As shipped it moves nothing.
+    async def run_task(self) -> dict:
+        """Follow the ball with the wrist camera, then decide whether it stayed in frame.
+
+        Returns {"passed": bool, "summary": "<one line>", "metrics": {...}}.
+        `run` adds the run time to metrics.
         """
-        # TODO: drive the robot, then measure the result.
-        return {"passed": False, "summary": "TODO: write your task in run_task", "metrics": {}}
+        intrinsics = (await self.camera.get_properties()).intrinsic_parameters
+        fx, fy = intrinsics.focal_x_px, intrinsics.focal_y_px
+        cx, cy = intrinsics.center_x_px, intrinsics.center_y_px
+        width, height = intrinsics.width_px, intrinsics.height_px
+        tracker = track.Tracker(fx, fy, cx, cy)
+
+        samples: List[scoring.Sample] = []
+        sending: Optional[asyncio.Future] = None
+        in_a_row = 0
+        acquired_at: Optional[float] = None
+        seen_once = False
+        loops = 0
+        start = await self._sim_time()
+        wall_start = time.monotonic()
+
+        try:
+            while True:
+                images, joints, end, ball, status = await asyncio.gather(
+                    self.camera.get_images(filter_source_names=["color"]),
+                    self.arm.get_joint_positions(),
+                    self.arm.get_end_position(),
+                    self.world.do_command({"command": "get_prop_pose", "prop": self.ball}),
+                    self.world.do_command({"command": "status"}),
+                )
+                now = float(status["sim_time"]) - start
+                loops += 1
+                if time.monotonic() - wall_start > MAX_WALL_S:
+                    return scoring.failure(f"timed out: the simulator clock only reached {now:.1f} s in {MAX_WALL_S:.0f} s")
+
+                # What the arm sees, and where it should point next.
+                frames = images[0] if isinstance(images, tuple) else images
+                rgb = np.asarray(Image.open(io.BytesIO(frames[0].data)).convert("RGB"))
+                seen = find_ball(rgb)
+                seen_once = seen_once or seen is not None
+                if self.track_enabled:
+                    target = tracker.step(seen[:2] if seen else None, list(joints.values), now)
+                    # Don't wait for the reply: the next camera read can start now.
+                    if sending is None or sending.done():
+                        sending = asyncio.ensure_future(track.send_targets(self.arm, target))
+
+                # Where the ball really is in the image, from the simulator's ground truth.
+                point = world_to_camera(
+                    ball["pose"]["position"],
+                    (end.x / 1000, end.y / 1000, end.z / 1000),
+                    (end.o_x, end.o_y, end.o_z),
+                )
+                pixel = scoring.project_to_pixel(point, fx, fy, cx, cy)
+                inside = pixel is not None and scoring.in_region(pixel[0], pixel[1], width, height, self.region_fraction)
+                error = scoring.pixel_error(pixel[0], pixel[1], width, height) if pixel else None
+
+                if self.trace is not None:
+                    self.trace.append(
+                        f"t={now:5.2f}  true {_fmt(pixel)}  seen {_fmt(seen)}  {'in ' if inside else 'OUT'}"
+                        f"  pan {joints.values[track.PAN_JOINT]:7.1f}  tilt {joints.values[track.TILT_JOINT]:7.1f}"
+                        f"  {'locking' if acquired_at is None else 'scoring'}"
+                    )
+
+                if acquired_at is None:
+                    # Lock on first: scoring starts once the ball has stayed in the region a few checks.
+                    in_a_row = in_a_row + 1 if (inside and seen is not None) else 0
+                    if in_a_row >= LOCK_SAMPLES:
+                        acquired_at = now
+                    elif now > self.acquire_s:
+                        if not seen_once:
+                            return scoring.failure(f"never found the ball within {self.acquire_s:.1f} s")
+                        return scoring.failure(f"saw the ball but could not lock on within {self.acquire_s:.1f} s")
+                    continue
+
+                elapsed = now - acquired_at
+                if elapsed > self.window_s:
+                    break
+                samples.append((elapsed, inside, error))
+        finally:
+            if sending is not None and not sending.done():
+                sending.cancel()
+            if self.track_enabled:
+                try:
+                    await track.go_home(self.arm)
+                except Exception:
+                    LOGGER.exception("could not return the arm to home after the run")
+
+        result = scoring.score(
+            samples, min_fraction=self.min_fraction, max_gap_s=self.max_gap_s, window_s=self.window_s
+        )
+        result["metrics"]["acquire_s"] = round(acquired_at, 2)
+        result["metrics"]["loop_hz"] = round(loops / max(time.monotonic() - wall_start, 1e-6), 1)
+        return result
 
     async def run(self) -> dict:
         """Run the task once, time it, and keep the result for `status`."""

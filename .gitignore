@@ -38,3 +38,6 @@ viam.json
 
 # Small hand-written USD files the scene loads by URL are allowed.
 !assets/*.usda
+
+# Temporary archive written by `viam module reload`
+.VIAM_RELOAD_ARCHIVE.tar.gz

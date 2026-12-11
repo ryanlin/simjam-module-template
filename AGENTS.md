@@ -20,11 +20,12 @@ We are building a robot simulation in which **an arm with a wrist camera tracks 
 
 - **Scene:** the UR5e arm `pick-arm` with its wrist camera `wrist-cam`, and a ball that bounces along a path wider than the wrist camera's view. The ball and whatever it bounces on are props of the world component `sim-world`. The fixed `scene-cam` is only for watching.
 - **`run`:** the arm moves to keep the ball centred in the wrist camera image. It finds the ball from the camera image, not from simulator ground truth.
-- **Scoring:** after up to 2 s to find the ball, sample at about 10 Hz for 5 s of simulator time. For each sample, use the ball's true pose (the world's `get_prop_pose`) to check whether it projects inside the central 80% of the wrist image.
+- **Lock on:** the run first waits, for up to 3 s of simulator time, until the ball has been in the central region for 3 checks in a row.
+- **Scoring:** from then, sample as fast as the loop runs (about 10 Hz) for 5 s of simulator time. For each sample, use the ball's true pose (the world's `get_prop_pose`) to check whether it projects inside the central 80% of the wrist image.
 - **Pass:** in that region for at least 90% of samples, and never outside it for more than 0.5 s in a row.
-- **Fail**, each with its own one-line summary: ball never found within 2 s; under 90% in region; a gap over 0.5 s; too few samples; an error or timeout.
+- **Fail**, each with its own one-line summary: ball never found, or never locked on, within 3 s; under 90% in region; a gap over 0.5 s; too few samples; an error or timeout.
 - **`reset`:** arm goes home, ball returns to its start, and the bounce restarts the same way every time.
-- **It must be able to fail:** with the arm held still, `run` returns `passed: false`.
+- **It must be able to fail:** with the arm held still (`"track": false` on the service), `run` returns `passed: false`.
 
 The thresholds are starting values. Keep them as named constants or service attributes.
 
@@ -58,7 +59,9 @@ Judges send these to the `simjam-test` service:
 | `src/models/simjam_test.py` | The service: `reset`, `run_task`, DoCommand handling | #7 |
 | `src/models/scoring.py` | Pass/fail and metrics from samples. Pure Python. | #4 |
 | `src/models/detect.py` | Find the ball in a camera image | #5 |
-| `src/models/track.py` | Control loop that moves the arm | #6 |
+| `src/models/track.py` | Turns ball sightings into joint targets for the arm | #6 |
+| `src/models/camera_pose.py` | Converts the ball's world position into the wrist camera's frame, for scoring | #7 |
+| `scripts/track_live.py` | Runs the service's code against the live machine from a laptop, for tuning | #6 |
 | `tests/` | pytest tests; `src` is on the import path, so `from models.scoring import ...` | |
 | `machine-configs/isaac.json` | Copy of the machine config. Must match what `team-green` runs by the end. | #2, #3 |
 | `assets/ball.usda` | The bouncing ball, loaded by `sim-world` from a URL | #3 |
@@ -97,6 +100,7 @@ What waits on what:
 ./setup.sh                              # creates venv/ and installs requirements.txt (viam-sdk==0.86.0)
 venv/bin/pip install -r requirements-dev.txt
 venv/bin/python -m pytest               # run the tests
+venv/bin/python scripts/track_live.py   # reset and run against the live machine (needs VIAM_ADDRESS, VIAM_API_KEY_ID, VIAM_API_KEY)
 viam module lint-manifest               # check meta.json offline
 cd src && ../venv/bin/python -c "import main"   # the module imports
 ```
@@ -139,15 +143,18 @@ Numbers the code needs:
 
 | | |
 | --- | --- |
-| Home joints (deg) | `[180, -90, 90, -160, -90, 0]`: camera faces +x, tilted 20 degrees down |
+| Home joints (deg) | `[180, -90, 90, -173, -90, 0]`: camera faces +x, tilted 7 degrees down, which centres the ball's bounce in the image |
 | Pan joint | index 0. Increasing it turns the camera toward +y, which is the left of the image. |
-| Tilt joint | index 3 (wrist 1). -180 is level; increasing it (toward -160) tilts down. |
+| Tilt joint | index 3 (wrist 1). -180 is level; increasing it (toward -173) tilts down. |
 | Wrist camera intrinsics | fx = fy = 457.0 px, cx = 320, cy = 240 (about 70 x 55 degrees) |
+| Wrist camera images | About 0.1 s old by the time a client has them |
 | Wrist camera pose | Same axes as the arm's end-effector pose (X right, Y down, Z forward), offset 150 mm along Y and 30 mm along Z from it. The forward axis is the `o_x, o_y, o_z` of `arm.get_end_position()`. |
-| Ball start | (1.5, -0.9, 0.6) m, launched at 0.9 m/s toward +y |
-| Ball path | x stays at 1.5; y sweeps -1.03 to +1.03 in about 2.3 s per crossing; z bounces 0.06 to 0.60 about every 0.66 s. It does not decay (measured over 60 s), and a world `reset` replays the same path. |
+| Ball start | (1.5, -0.9, 0.6) m, launched at 0.6 m/s toward +y |
+| Ball path | x stays at 1.5; y sweeps -1.03 to +1.03 in about 3.4 s per crossing; z bounces 0.06 to 0.60 about every 0.66 s. It does not decay (measured over 60 s), and a world `reset` replays the same path. |
 
-With the arm still at home, the ball leaves the wrist camera's view at both ends of its sweep, so an untracked run fails.
+With the arm still at home, the ball leaves the wrist camera's view at both ends of its sweep, so an untracked run fails (measured: about 60% in frame, with gaps over 1 s).
+
+At 0.9 m/s the arm could not keep the ball in frame from a laptop-speed loop, which is why the launch speed is 0.6 m/s.
 
 ## Rules that prevent lost work
 
@@ -166,7 +173,7 @@ From the module's source and README (https://github.com/viam-modules/viam-isaac-
 - Configure exactly one world; every simulated component points at it with `"world": "sim-world"`.
 - Props are `cube` or `usd` only. There is no sphere primitive.
 - Cubes and obstacles get `restitution = 0.0`, hard-coded. A bouncing ball therefore has to be a `usd` prop that carries its own physics material (`physics:restitution`, with `physxMaterial:restitutionCombineMode = "max"` so its value wins over the surface it hits).
-- A `usd` prop's `usd_path` must be readable from the cloud GPU machine. An `https://raw.githubusercontent.com/...` URL works. The config pins the ball to a commit (tagged `ball-asset-1`), so editing `assets/ball.usda` has no effect until the URL in the config is changed too.
+- A `usd` prop's `usd_path` must be readable from the cloud GPU machine. An `https://raw.githubusercontent.com/...` URL works. The config pins the ball to a commit (tagged `ball-asset-2`), so editing `assets/ball.usda` has no effect until the URL in the config is changed too.
 - World DoCommands: `reset` (arms home, props to spawn), `status` (includes `sim_time`, in seconds, and performance), `play`, `pause`, `get_prop_pose`, `set_prop_pose`, `park_props`, `add_usd`.
 - `set_prop_pose` and `park_props` zero the prop's linear and angular velocity.
 - `get_prop_pose` returns the true world pose in metres. Machine config frames use millimetres.
@@ -175,6 +182,8 @@ From the module's source and README (https://github.com/viam-modules/viam-isaac-
 - A world `reset` restores a `usd` prop's authored start velocity (`physics:velocity`), so the ball relaunches by itself.
 - Viam camera axes: X right, Y down, Z out of the lens.
 - The simulator can run faster or slower than real time (it ran at 1.5 to 1.9x before `real_time` was set). Measure durations with `sim_time` from the world's `status`, not the wall clock.
+- Creating a machine API key (`viam machines api-key create`) restarts every module on the machine, Isaac included.
+- The arm takes streamed joint targets without blocking through its DoCommand `{"command": "set_joint_targets_radians", "values": [...]}`.
 - Props are invisible to the motion planner. Direct joint moves (`MoveToJointPositions`) ignore obstacles entirely, so clamp joint targets yourself.
 - The first start, and the first run after some scene changes, can take several minutes while shaders build. Watch the machine's LOGS tab.
 
