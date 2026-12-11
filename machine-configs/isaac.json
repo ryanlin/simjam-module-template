@@ -1,144 +1,181 @@
 {
-  "modules": [
-    {
-      "first_run_timeout": "2h0m0s",
-      "module_id": "viam-labs:isaac-sim",
-      "version": "0.0.7-rc6",
-      "type": "registry",
-      "name": "isaac-sim"
-    },
-    {
-      "type": "registry",
-      "name": "hackathons_sim-lab-green",
-      "module_id": "hackathons:sim-lab-green",
-      "version": "latest"
-    }
-  ],
   "components": [
     {
-      "name": "sim-world",
       "api": "rdk:component:generic",
-      "model": "viam-labs:isaac-sim:world",
       "attributes": {
-        "real_time": true,
+        "camera_idle_sec": 2,
+        "dome_light": true,
+        "headless": true,
+        "lighting": {
+          "lights": [
+            {
+              "color": [
+                0.35,
+                0.35,
+                0.35
+              ],
+              "direction": [
+                0.5,
+                0.35,
+                -1
+              ],
+              "shadows": true,
+              "type": "directional"
+            },
+            {
+              "color": [
+                0.35,
+                0.35,
+                0.35
+              ],
+              "direction": [
+                0.5,
+                -0.35,
+                -1
+              ],
+              "shadows": false,
+              "type": "directional"
+            },
+            {
+              "color": [
+                0.35,
+                0.35,
+                0.35
+              ],
+              "direction": [
+                -0.5,
+                0.35,
+                -1
+              ],
+              "shadows": false,
+              "type": "directional"
+            },
+            {
+              "color": [
+                0.35,
+                0.35,
+                0.35
+              ],
+              "direction": [
+                -0.5,
+                -0.35,
+                -1
+              ],
+              "shadows": false,
+              "type": "directional"
+            }
+          ]
+        },
         "livestream": false,
-        "world_state_store": "world-state",
         "props": [
           {
             "name": "court",
-            "type": "usd",
-            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/4c41087ac1e4a0e03c1f8411cfd3e6a8f5d2daee/assets/court.usda",
             "position": [
               14.9256,
               0,
               0
             ],
+            "type": "usd",
+            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/4c41087ac1e4a0e03c1f8411cfd3e6a8f5d2daee/assets/court.usda",
             "world_state": false
           },
           {
             "name": "stadium",
-            "type": "usd",
-            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/7d5ac6f9fd9de33d651093af5f126c80ed102365/assets/stadium.usda",
             "position": [
               0,
               0,
               0
             ],
+            "type": "usd",
+            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/7d5ac6f9fd9de33d651093af5f126c80ed102365/assets/stadium.usda",
             "world_state": false
           },
           {
             "name": "ball",
-            "type": "usd",
-            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/9327727c4c04a785060c007158ad078553064b5b/assets/fastbreak_ball.usda",
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
             "position": [
               14.7056,
               -0.29,
               1.05
-            ]
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.brunson-ball-visuals}/fastbreak_ball.usda"
           },
           {
             "name": "brunson",
-            "type": "usd",
-            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/9327727c4c04a785060c007158ad078553064b5b/assets/brunson.usda",
+            "orientation_wxyz": [
+              1,
+              0,
+              0,
+              0
+            ],
             "position": [
               14.9256,
               0,
               0
-            ]
+            ],
+            "type": "usd",
+            "usd_path": "${packages.archive.brunson-ball-visuals}/brunson.usda"
           },
           {
+            "color": [
+              0.2,
+              0.22,
+              0.26
+            ],
+            "fixed": true,
             "name": "stand_left",
-            "type": "cube",
-            "fixed": true,
-            "size": 1,
             "position": [
-              9.0,
-              9.0,
-              1.0
+              9,
+              9,
+              1
             ],
             "scale": [
               0.5,
               0.5,
-              2.0
+              2
             ],
+            "size": 1,
+            "type": "cube",
+            "world_state": false
+          },
+          {
             "color": [
               0.2,
               0.22,
               0.26
             ],
-            "world_state": false
-          },
-          {
+            "fixed": true,
             "name": "stand_right",
-            "type": "cube",
-            "fixed": true,
-            "size": 1,
             "position": [
-              9.0,
-              -9.0,
-              1.0
+              9,
+              -9,
+              1
             ],
             "scale": [
               0.5,
               0.5,
-              2.0
+              2
             ],
+            "size": 1,
+            "type": "cube",
+            "world_state": false
+          },
+          {
             "color": [
               0.2,
               0.22,
               0.26
             ],
-            "world_state": false
-          },
-          {
-            "name": "sky_tower",
-            "type": "cube",
             "fixed": true,
-            "size": 1,
-            "position": [
-              -1.2,
-              0.9,
-              2.0
-            ],
-            "scale": [
-              0.4,
-              0.4,
-              4.0
-            ],
-            "color": [
-              0.2,
-              0.22,
-              0.26
-            ],
-            "world_state": false
-          },
-          {
             "name": "broadcast_tower",
-            "type": "cube",
-            "fixed": true,
-            "size": 1,
             "position": [
-              6.0,
+              6,
               -8.3,
               2.25
             ],
@@ -147,89 +184,21 @@
               0.5,
               4.5
             ],
-            "color": [
-              0.2,
-              0.22,
-              0.26
-            ],
+            "size": 1,
+            "type": "cube",
             "world_state": false
           }
         ],
-        "headless": true,
-        "camera_idle_sec": 2,
-        "dome_light": true,
-        "lighting": {
-          "lights": [
-            {
-              "type": "directional",
-              "direction": [
-                0.5,
-                0.35,
-                -1
-              ],
-              "color": [
-                0.35,
-                0.35,
-                0.35
-              ],
-              "shadows": true
-            },
-            {
-              "type": "directional",
-              "direction": [
-                0.5,
-                -0.35,
-                -1
-              ],
-              "color": [
-                0.35,
-                0.35,
-                0.35
-              ],
-              "shadows": false
-            },
-            {
-              "type": "directional",
-              "direction": [
-                -0.5,
-                0.35,
-                -1
-              ],
-              "color": [
-                0.35,
-                0.35,
-                0.35
-              ],
-              "shadows": false
-            },
-            {
-              "type": "directional",
-              "direction": [
-                -0.5,
-                -0.35,
-                -1
-              ],
-              "color": [
-                0.35,
-                0.35,
-                0.35
-              ],
-              "shadows": false
-            }
-          ]
-        }
-      }
+        "real_time": true,
+        "world_state_store": "world-state"
+      },
+      "model": "viam-labs:isaac-sim:world",
+      "name": "sim-world"
     },
     {
-      "name": "pick-arm",
       "api": "rdk:component:arm",
-      "model": "viam-labs:isaac-sim:arm",
-      "frame": {
-        "parent": "world"
-      },
       "attributes": {
-        "max_joint_deg_s": 120,
-        "world": "sim-world",
+        "asset": "ur5e",
         "initial_joint_positions_deg": [
           180,
           -90,
@@ -238,34 +207,48 @@
           -90,
           0
         ],
+        "max_joint_deg_s": 120,
         "max_joint_deg_s2": 480,
-        "asset": "ur5e"
-      }
+        "world": "sim-world"
+      },
+      "frame": {
+        "parent": "world"
+      },
+      "model": "viam-labs:isaac-sim:arm",
+      "name": "pick-arm"
     },
     {
-      "name": "wrist-cam",
       "api": "rdk:component:camera",
-      "model": "viam-labs:isaac-sim:camera",
+      "attributes": {
+        "depth": true,
+        "height": 480,
+        "parent_prim": "/World/pick_arm/wrist_3_link",
+        "width": 640,
+        "world": "sim-world"
+      },
       "frame": {
         "parent": "pick-arm",
         "translation": {
-          "y": 150,
           "x": 0,
+          "y": 150,
           "z": 30
         }
       },
-      "attributes": {
-        "parent_prim": "/World/pick_arm/wrist_3_link",
-        "height": 480,
-        "width": 640,
-        "world": "sim-world",
-        "depth": true
-      }
+      "model": "viam-labs:isaac-sim:camera",
+      "name": "wrist-cam"
     },
     {
-      "name": "scene-cam",
       "api": "rdk:component:camera",
-      "model": "viam-labs:isaac-sim:camera",
+      "attributes": {
+        "height": 720,
+        "target": [
+          12,
+          0,
+          0
+        ],
+        "width": 1280,
+        "world": "sim-world"
+      },
       "frame": {
         "parent": "world",
         "translation": {
@@ -274,32 +257,13 @@
           "z": 13000
         }
       },
-      "attributes": {
-        "target": [
-          12.0,
-          0,
-          0
-        ],
-        "height": 720,
-        "width": 1280,
-        "world": "sim-world"
-      }
+      "model": "viam-labs:isaac-sim:camera",
+      "name": "scene-cam"
     },
     {
-      "name": "baseline-arm-left",
       "api": "rdk:component:arm",
-      "model": "viam-labs:isaac-sim:arm",
-      "frame": {
-        "parent": "world",
-        "translation": {
-          "x": 9000,
-          "y": 9000,
-          "z": 2000
-        }
-      },
       "attributes": {
-        "max_joint_deg_s": 120,
-        "world": "sim-world",
+        "asset": "ur5e",
         "initial_joint_positions_deg": [
           123,
           -90,
@@ -308,44 +272,44 @@
           -90,
           0
         ],
+        "max_joint_deg_s": 120,
         "max_joint_deg_s2": 480,
-        "asset": "ur5e"
-      }
-    },
-    {
-      "name": "baseline-cam-left",
-      "api": "rdk:component:camera",
-      "model": "viam-labs:isaac-sim:camera",
-      "frame": {
-        "parent": "baseline-arm-left",
-        "translation": {
-          "y": 150,
-          "x": 0,
-          "z": 30
-        }
-      },
-      "attributes": {
-        "parent_prim": "/World/baseline_arm_left/wrist_3_link",
-        "height": 480,
-        "width": 640,
         "world": "sim-world"
-      }
-    },
-    {
-      "name": "baseline-arm-right",
-      "api": "rdk:component:arm",
-      "model": "viam-labs:isaac-sim:arm",
+      },
       "frame": {
         "parent": "world",
         "translation": {
           "x": 9000,
-          "y": -9000,
+          "y": 9000,
           "z": 2000
         }
       },
+      "model": "viam-labs:isaac-sim:arm",
+      "name": "baseline-arm-left"
+    },
+    {
+      "api": "rdk:component:camera",
       "attributes": {
-        "max_joint_deg_s": 120,
-        "world": "sim-world",
+        "height": 480,
+        "parent_prim": "/World/baseline_arm_left/wrist_3_link",
+        "width": 640,
+        "world": "sim-world"
+      },
+      "frame": {
+        "parent": "baseline-arm-left",
+        "translation": {
+          "x": 0,
+          "y": 150,
+          "z": 30
+        }
+      },
+      "model": "viam-labs:isaac-sim:camera",
+      "name": "baseline-cam-left"
+    },
+    {
+      "api": "rdk:component:arm",
+      "attributes": {
+        "asset": "ur5e",
         "initial_joint_positions_deg": [
           237,
           -90,
@@ -354,90 +318,44 @@
           -90,
           0
         ],
+        "max_joint_deg_s": 120,
         "max_joint_deg_s2": 480,
-        "asset": "ur5e"
-      }
+        "world": "sim-world"
+      },
+      "frame": {
+        "parent": "world",
+        "translation": {
+          "x": 9000,
+          "y": -9000,
+          "z": 2000
+        }
+      },
+      "model": "viam-labs:isaac-sim:arm",
+      "name": "baseline-arm-right"
     },
     {
-      "name": "baseline-cam-right",
       "api": "rdk:component:camera",
-      "model": "viam-labs:isaac-sim:camera",
+      "attributes": {
+        "height": 480,
+        "parent_prim": "/World/baseline_arm_right/wrist_3_link",
+        "width": 640,
+        "world": "sim-world"
+      },
       "frame": {
         "parent": "baseline-arm-right",
         "translation": {
-          "y": 150,
           "x": 0,
+          "y": 150,
           "z": 30
         }
       },
-      "attributes": {
-        "parent_prim": "/World/baseline_arm_right/wrist_3_link",
-        "height": 480,
-        "width": 640,
-        "world": "sim-world"
-      }
-    },
-    {
-      "name": "sky-arm",
-      "api": "rdk:component:arm",
-      "model": "viam-labs:isaac-sim:arm",
-      "frame": {
-        "parent": "world",
-        "translation": {
-          "x": -1200,
-          "y": 900,
-          "z": 4000
-        }
-      },
-      "attributes": {
-        "max_joint_deg_s": 120,
-        "world": "sim-world",
-        "initial_joint_positions_deg": [
-          177,
-          -90,
-          90,
-          -168,
-          -90,
-          0
-        ],
-        "max_joint_deg_s2": 480,
-        "asset": "ur5e"
-      }
-    },
-    {
-      "name": "sky-cam",
-      "api": "rdk:component:camera",
       "model": "viam-labs:isaac-sim:camera",
-      "frame": {
-        "parent": "sky-arm",
-        "translation": {
-          "y": 150,
-          "x": 0,
-          "z": 30
-        }
-      },
-      "attributes": {
-        "parent_prim": "/World/sky_arm/wrist_3_link",
-        "height": 720,
-        "width": 1280,
-        "world": "sim-world"
-      }
+      "name": "baseline-cam-right"
     },
     {
-      "name": "broadcast-arm",
       "api": "rdk:component:arm",
-      "model": "viam-labs:isaac-sim:arm",
-      "frame": {
-        "parent": "world",
-        "translation": {
-          "x": 6000,
-          "y": -8300,
-          "z": 4500
-        }
-      },
       "attributes": {
-        "max_joint_deg_s": 120,
-        "world": "sim-world",
+        "asset": "ur5e",
         "initial_joint_positions_deg": [
           297,
           -90,
@@ -446,104 +364,134 @@
           -90,
           0
         ],
+        "max_joint_deg_s": 120,
         "max_joint_deg_s2": 480,
-        "asset": "ur5e"
-      }
+        "world": "sim-world"
+      },
+      "frame": {
+        "parent": "world",
+        "translation": {
+          "x": 6000,
+          "y": -8300,
+          "z": 4500
+        }
+      },
+      "model": "viam-labs:isaac-sim:arm",
+      "name": "broadcast-arm"
     },
     {
-      "name": "broadcast-cam",
       "api": "rdk:component:camera",
-      "model": "viam-labs:isaac-sim:camera",
+      "attributes": {
+        "height": 720,
+        "parent_prim": "/World/broadcast_arm/wrist_3_link",
+        "width": 1280,
+        "world": "sim-world"
+      },
       "frame": {
         "parent": "broadcast-arm",
         "translation": {
-          "y": 150,
           "x": 0,
+          "y": 150,
           "z": 30
         }
       },
-      "attributes": {
-        "parent_prim": "/World/broadcast_arm/wrist_3_link",
-        "height": 720,
-        "width": 1280,
-        "world": "sim-world"
-      }
+      "model": "viam-labs:isaac-sim:camera",
+      "name": "broadcast-cam"
     },
     {
-      "name": "director-cam",
       "api": "rdk:component:camera",
-      "model": "hackathons:sim-lab-green:director-cam",
       "attributes": {
         "cameras": [
           "wrist-cam",
-          "sky-cam",
           "baseline-cam-left",
           "baseline-cam-right"
         ]
-      }
+      },
+      "model": "hackathons:sim-lab-green:director-cam",
+      "name": "director-cam"
+    }
+  ],
+  "modules": [
+    {
+      "first_run_timeout": "2h0m0s",
+      "module_id": "viam-labs:isaac-sim",
+      "name": "isaac-sim",
+      "type": "registry",
+      "version": "0.0.7-rc6"
+    },
+    {
+      "module_id": "hackathons:sim-lab-green",
+      "name": "hackathons_sim-lab-green",
+      "type": "registry",
+      "version": "latest"
+    }
+  ],
+  "packages": [
+    {
+      "name": "brunson-ball-visuals",
+      "package": "6d6c7293-bc67-43e4-9c8b-31c76aac27d3/brunson-ball-visuals",
+      "type": "archive",
+      "version": "0.1.0"
     }
   ],
   "services": [
     {
-      "name": "world-state",
       "api": "rdk:service:world_state_store",
+      "attributes": {},
       "model": "rdk:builtin:builtin",
-      "attributes": {}
+      "name": "world-state"
     },
     {
-      "name": "simjam-test",
       "api": "rdk:service:generic",
-      "model": "hackathons:sim-lab-green:simjam-test",
       "attributes": {
-        "world": "sim-world",
+        "acquire_s": 8,
         "arm": "pick-arm",
         "camera": "wrist-cam",
         "cameras": [
           {
-            "camera": "wrist-cam",
             "arm": "pick-arm",
             "base_m": [
               0,
               0,
               0
-            ]
+            ],
+            "camera": "wrist-cam"
           },
           {
-            "camera": "sky-cam",
-            "arm": "sky-arm",
-            "base_m": [
-              -1.2,
-              0.9,
-              4.0
-            ]
-          },
-          {
-            "camera": "baseline-cam-left",
             "arm": "baseline-arm-left",
             "base_m": [
-              9.0,
-              9.0,
-              2.0
-            ]
+              9,
+              9,
+              2
+            ],
+            "camera": "baseline-cam-left"
           },
           {
-            "camera": "baseline-cam-right",
             "arm": "baseline-arm-right",
             "base_m": [
-              9.0,
-              -9.0,
-              2.0
-            ]
+              9,
+              -9,
+              2
+            ],
+            "camera": "baseline-cam-right"
           }
         ],
-        "play": "fast_break",
-        "acquire_s": 8,
-        "window_s": 6,
+        "hoop": [
+          2.2,
+          0,
+          3.05
+        ],
         "lose_after_s": 0.4,
-        "min_loop_hz": 1.5,
+        "max_gap_s": 1.2,
+        "max_window_s": 40,
         "min_fraction": 0.7,
-        "max_gap_s": 1.2
-      }
+        "min_loop_hz": 1.5,
+        "play": "fast_break",
+        "window_s": 6,
+        "world": "sim-world"
+      },
+      "model": "hackathons:sim-lab-green:simjam-test",
+      "name": "simjam-test"
     }
   ]
 }
