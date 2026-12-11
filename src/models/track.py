@@ -61,10 +61,23 @@ class Tracker:
         cy: float,
         home_deg: Sequence[float] = HOME_JOINTS_DEG,
         lead_s: float = LEAD_S,
+        *,
+        pan_range_deg: Optional[float] = None,
+        tilt_range_deg: Optional[float] = None,
+        pan_sign: float = 1.0,
+        tilt_sign: float = 1.0,
     ) -> None:
+        """pan_range_deg, tilt_range_deg: how far each joint may move from home (None: the
+        module's PAN_RANGE_DEG and TILT_RANGE_DEG). pan_sign, tilt_sign: -1 for an arm
+        mounted so that increasing the joint turns the camera toward image-right, or up.
+        """
         self.fx, self.fy, self.cx, self.cy = fx, fy, cx, cy
         self.home = list(home_deg)
         self.lead_s = lead_s
+        self.pan_range_deg = PAN_RANGE_DEG if pan_range_deg is None else float(pan_range_deg)
+        self.tilt_range_deg = TILT_RANGE_DEG if tilt_range_deg is None else float(tilt_range_deg)
+        self.pan_sign = 1.0 if pan_sign >= 0 else -1.0
+        self.tilt_sign = 1.0 if tilt_sign >= 0 else -1.0
         self.reset()
 
     def reset(self) -> None:
@@ -104,7 +117,7 @@ class Tracker:
 
         if pixel is not None:
             left, down = pixel_to_angles(pixel[0], pixel[1], self.fx, self.fy, self.cx, self.cy)
-            seen_angle = pan_at_image + left
+            seen_angle = pan_at_image + self.pan_sign * left
             if self._angle is None or self._time is None:
                 self._angle, self._rate = seen_angle, 0.0
             else:
@@ -118,7 +131,7 @@ class Tracker:
                     self._rate += RATE_TRUST * surprise / dt
                     self._rate = max(-MAX_RATE_DEG_S, min(MAX_RATE_DEG_S, self._rate))
             self._last_seen = now_s
-            target[TILT_JOINT] = tilt + TILT_GAIN * down
+            target[TILT_JOINT] = tilt + self.tilt_sign * TILT_GAIN * down
 
         self._time = now_s
         lost_for = None if self._last_seen is None else now_s - self._last_seen
@@ -137,9 +150,9 @@ class Tracker:
             target[PAN_JOINT] = _approach(self._command[1], target[PAN_JOINT], SLEW_DEG_S * (now_s - self._command[0]))
         elif self._command is None:
             target[PAN_JOINT] = _approach(pan, target[PAN_JOINT], SLEW_DEG_S * 0.15)
-        target[PAN_JOINT] = _clamp(target[PAN_JOINT], self.home[PAN_JOINT], PAN_RANGE_DEG)
+        target[PAN_JOINT] = _clamp(target[PAN_JOINT], self.home[PAN_JOINT], self.pan_range_deg)
         self._command = (now_s, target[PAN_JOINT])
-        target[TILT_JOINT] = _clamp(target[TILT_JOINT], self.home[TILT_JOINT], TILT_RANGE_DEG)
+        target[TILT_JOINT] = _clamp(target[TILT_JOINT], self.home[TILT_JOINT], self.tilt_range_deg)
         return target
 
 

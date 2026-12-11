@@ -136,3 +136,36 @@ def test_one_bad_sighting_cannot_set_a_wild_rate():
     t.step(pixel_for(0), HOME, 0.0)
     t.step(pixel_for(11), HOME, 0.01)
     assert abs(t.rate_deg_s) <= track.MAX_RATE_DEG_S
+
+
+# --- per-arm settings (issue #26) --------------------------------------------
+
+def test_pan_sign_flips_which_way_the_pan_joint_turns():
+    flipped = Tracker(FX, FY, CX, CY, pan_sign=-1)
+    assert flipped.step(pixel_for(5), HOME, 0.0)[PAN_JOINT] == pytest.approx(HOME[PAN_JOINT] - 5)
+    flipped = Tracker(FX, FY, CX, CY, pan_sign=-1)
+    assert flipped.step(pixel_for(-5), HOME, 0.0)[PAN_JOINT] == pytest.approx(HOME[PAN_JOINT] + 5)
+
+
+def test_tilt_sign_flips_which_way_the_tilt_joint_turns():
+    target = Tracker(FX, FY, CX, CY, tilt_sign=-1).step((CX, CY + 100), HOME, 0.0)
+    down = math.degrees(math.atan2(100, FY))
+    assert target[TILT_JOINT] == pytest.approx(HOME[TILT_JOINT] - track.TILT_GAIN * down)
+
+
+def test_ranges_can_be_set_per_tracker_around_its_own_home():
+    home = [20.0, -90.0, 90.0, -143.0, -90.0, 0.0]
+    t = Tracker(FX, FY, CX, CY, home_deg=home, pan_range_deg=10, tilt_range_deg=3)
+    joints = list(home)
+    for i in range(100):
+        joints = t.step(pixel_for(30, v=479), joints, 0.1 * i)
+        assert abs(joints[PAN_JOINT] - home[PAN_JOINT]) <= 10 + 1e-9
+        assert abs(joints[TILT_JOINT] - home[TILT_JOINT]) <= 3 + 1e-9
+    assert joints[PAN_JOINT] == pytest.approx(home[PAN_JOINT] + 10)
+    assert joints[TILT_JOINT] == pytest.approx(home[TILT_JOINT] + 3)
+
+
+def test_defaults_are_the_module_ranges_and_positive_signs():
+    t = tracker()
+    assert (t.pan_range_deg, t.tilt_range_deg) == (track.PAN_RANGE_DEG, track.TILT_RANGE_DEG)
+    assert (t.pan_sign, t.tilt_sign) == (1.0, 1.0)
