@@ -140,22 +140,33 @@ Scripts that connect to the machine take the address and API key from environmen
 | `pick-arm` | UR5e. Speed limits 120 deg/s and 480 deg/s^2. No gripper. |
 | `wrist-cam` | 640x480 with depth, on the arm's `wrist_3_link`, 15 frames per second |
 | `scene-cam` | 1280x720, fixed, behind the arm looking over it at the ball |
-| `ball` | `usd` prop from `assets/ball.usda`: orange, radius 0.06 m, restitution 1.0, no friction |
+| `ball` | `usd` prop from `assets/ball.usda` (tag `ball-asset-3`): orange, a regulation basketball (radius 0.119 m, 0.62 kg), restitution 1.0, no friction |
 | `wall_left`, `wall_right` | fixed cube props at y = +1.1 and y = -1.1 that the ball rebounds off |
 | `world-state` | world state store service |
 
-Added by #24 and live on `team-green` since 18:11 UTC. None of it is used by the task. With it, `run` passes as before and the simulator step is 32 ms (29 ms without).
+Added by #24 and live on `team-green` since 18:52 UTC. None of it is used by the task: `pick-arm`, `wrist-cam`, the walls and the figure are where they were.
 
 | Name | What it is |
 | --- | --- |
-| `court` | `usd` prop from `assets/court.usda` (tag `court-asset-1`): a regulation NBA court with no physics. Placed at x = -8.5344 m so the free-throw line is at x = 0, under `pick-arm`; the hoop is at (4.19, 0, 3.05). Floor markings are 2 to 8 mm above the ground plane. |
-| `baseline-arm-left`, `baseline-arm-right` | UR5e copies of `pick-arm` at (3.2, 1.2) and (3.2, -0.9) m, facing back at the ball: home pan +20 and -20 degrees (pan 0 faces -x) |
-| `baseline-cam-left`, `baseline-cam-right` | Their wrist cameras, set up like `wrist-cam`. About 1.25 m from the ball's line; together they see all of its path, each alone about 80%. The ball is about 19 px in radius in their images. |
-| `sky-cam` | 1280x720, fixed at (0.6, 0, 5.0) m looking down at the lane |
-| `broadcast-cam` | 1280x720, fixed at (-5.5, -1.5, 3.4) m: arm, ball, figure and basket in one view |
-| `camera_idle_sec: 2` on `sim-world` | A camera unread for 2 s stops rendering. Without it the four extra cameras would each add 11 to 17 ms to every step. |
+| `court` | `usd` prop from `assets/court.usda` (tag `court-asset-2`): a regulation NBA court with no physics. Placed at x = 14.9256 m, which puts the baseline at x = 0.6: `pick-arm` is 0.6 m behind it, the ball's line 0.9 m inside it, and the hoop over (2.2, 0) at 3.05 m. The basket's support post is at (-1.8, 0), behind `pick-arm`. Floor markings are 2 to 8 mm above the ground plane. |
+| `stand_left`, `stand_right` | fixed cubes, 0.5 x 0.5 x 1.0 m, at (-0.3, +2.0) and (-0.3, -2.0) |
+| `sky_tower`, `broadcast_tower` | fixed cubes: 0.4 x 0.4 x 4.0 m at (-1.2, 0.9), and 0.5 x 0.5 x 4.5 m at (6.0, -8.3), just outside the sideline |
+| `baseline-arm-left`, `baseline-arm-right` | UR5e copies of `pick-arm` on the stands. Home joints `[110, -90, 90, -143, -90, 0]` and `[230, -90, 90, -152, -90, 0]`. |
+| `sky-arm`, `broadcast-arm` | UR5e copies of `pick-arm` on the towers. Home joints `[160, -90, 90, -122, -90, 0]` and `[297, -90, 90, -158, -90, 0]`. |
+| `baseline-cam-left`, `baseline-cam-right` | 640x480 wrist cameras, colour only. Together they see all of the ball's path, each alone about 90%. Ball radius 18 to 31 px. |
+| `sky-cam` | 1280x720 wrist camera, colour only, 4.45 m up. Sees all of the ball's path. Ball radius about 22 px. |
+| `broadcast-cam` | 1280x720 wrist camera, colour only, 5 m up at the sideline. Sees the front of the basket and about 60% of the ball's path. Ball radius about 11 px. |
+| `camera_idle_sec: 2` on `sim-world` | A camera unread for 2 s stops rendering |
 
-The base positions are not mirror images because the wrist camera sits 0.13 m to one side of the arm; the two cameras end up at y = +0.90 and -0.85 m.
+On every arm, pan (joint 0) 180 faces +x and increasing it turns toward +y; tilt (joint 3) -180 is level and increasing it tilts down.
+
+What we measured with this scene:
+
+- `reset` then `run` passes, 100% in frame, at the same loop rate as before (6.5 to 7 Hz) when nobody is watching the added cameras.
+- **Don't give an added camera depth.** With `depth: true` on them, streaming one during a run dropped the judged loop to 3 to 4 Hz and the run failed for too few samples. Colour only, the run passed with all six streams open (simulator at about 0.4x real time).
+- A colour-only camera's image source is named after the camera, not `color`, so `detect.read_rgb_image` does not work on the added cameras as it stands.
+- The `brunson` show still works with the bigger ball on release `0.0.2`. `BALL_RADIUS_M` in `brunson.py` is updated in the repo; the held ball sits 6 cm too high until the next release.
+- Not rerun with this scene: `"track": false` failing.
 
 Numbers the code needs:
 
@@ -165,12 +176,13 @@ Numbers the code needs:
 | Pan joint | index 0. Increasing it turns the camera toward +y, which is the left of the image. |
 | Tilt joint | index 3 (wrist 1). -180 is level; increasing it (toward -173) tilts down. |
 | Wrist camera intrinsics | fx = fy = 457.0 px, cx = 320, cy = 240 (about 70 x 55 degrees) |
+| Ball in `wrist-cam` | About 58 px in radius |
 | Wrist camera images | About 0.1 s old by the time a client has them |
 | Wrist camera pose | Same axes as the arm's end-effector pose (X right, Y down, Z forward), offset 150 mm along Y and 30 mm along Z from it. The forward axis is the `o_x, o_y, o_z` of `arm.get_end_position()`. |
 | Ball start | (1.5, -0.9, 0.6) m, launched at 0.6 m/s toward +y |
-| Ball path | x stays at 1.5; y sweeps -1.03 to +1.03 in about 3.4 s per crossing; z bounces 0.06 to 0.60 about every 0.66 s. It does not decay (measured over 60 s), and a world `reset` replays the same path. |
+| Ball path | x stays at 1.5; y sweeps -0.97 to +0.97; z bounces 0.12 to 0.60. It does not decay, and a world `reset` replays the same path. (Period and crossing time were measured with the earlier 0.06 m ball: 0.66 s and 3.4 s. The bigger ball falls 0.48 m instead of 0.54 m, so expect slightly shorter.) |
 
-With the arm still at home, the ball leaves the wrist camera's view at both ends of its sweep, so an untracked run fails (measured: about 60% in frame, with gaps over 1 s).
+With the arm still at home, the ball leaves the wrist camera's view at both ends of its sweep, so an untracked run fails (measured with the earlier 0.06 m ball: about 60% in frame, with gaps over 1 s).
 
 At 0.9 m/s the arm could not keep the ball in frame from a laptop-speed loop, which is why the launch speed is 0.6 m/s.
 
