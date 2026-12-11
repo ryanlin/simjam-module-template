@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basketball camera lab · local preview</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0d1726; color: #edf4ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 1440px; padding: 28px; }
+  h1 { margin: 5px 0 10px; font-size: clamp(26px, 3vw, 40px); letter-spacing: -.04em; }
+  p { color: #adbed6; line-height: 1.6; margin: 8px 0; }
+  .eyebrow { color: #71ddb9; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+  .notice { border-left: 3px solid #e6b866; padding: 8px 14px; background: #192537; margin: 20px 0; }
+  .views { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; }
+  section { background: #172337; border: 1px solid #2a3a51; border-radius: 14px; overflow: hidden; }
+  h2 { font-size: 15px; margin: 15px 18px; font-weight: 600; }
+  canvas { display: block; width: 100%; background: #101b2a; }
+  .caption { padding: 0 18px 12px; font-size: 13px; }
+  .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 22px 0 12px; }
+  button, select { font: inherit; color: #edf4ff; background: #263b55; border: 1px solid #4b6280; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+  button.primary { background: #167b64; border-color: #39a68a; }
+  input[type=range] { flex: 1; min-width: 160px; accent-color: #71ddb9; }
+  .stats { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin: 18px 0; }
+  .stat { background: #172337; border-radius: 10px; padding: 16px; }
+  .stat span { display: block; font-size: 12px; color: #adbed6; margin-bottom: 7px; }
+  .stat strong { font-size: 24px; }
+  #summary { color: #edf4ff; }
+  .legend { font-size: 13px; }
+  .legend b { color: #ff954c; }
+  code { color: #99dfc9; }
+  @media(max-width: 820px) { body { padding: 18px; } .views { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2,1fr); } }
+</style>
+<header>
+  <div class="eyebrow">Team Green · basketball camera lab</div>
+  <h1>Follow the play.</h1>
+  <p>3-on-3. Blue attacks. Red defends. Jalen Brunson beats his man and finishes the layup.</p>
+</header>
+<p class="notice">Local rehearsal only. Scripted player movement and an ideal pan/tilt camera; this is not an Isaac render or a verified robot controller. No connection to Viam.</p>
+<div class="views">
+  <section><h2>Court overview</h2><canvas id="scene" width="900" height="630" aria-label="Isometric basketball court with moving players and ball"></canvas><p class="caption">Procedural half-court and stylized players. Movement is choreographed; limbs are fixed.</p></section>
+  <section><h2>Camera framing model</h2><canvas id="camera" width="640" height="480" aria-label="Simplified ball position in a camera frame"></canvas><p class="caption">Green rectangle = central 80% of the image. The dot shows the ball centre.</p></section>
+</div>
+<div class="controls">
+  <button class="primary" id="play">Pause</button><button id="reset">Reset</button>
+  <label for="mode">Camera</label><select id="mode"><option value="tracking">Tracking on</option><option value="frozen">Frozen — failure case</option></select>
+  <input aria-label="Play timeline" id="timeline" type="range" min="0" max="10" step="0.01" value="0">
+  <output id="time">0.00 s</output>
+</div>
+<p class="legend"><b id="cue">Dribble</b> · First second: acquisition · Following nine seconds: scored window</p>
+<div class="stats">
+  <div class="stat"><span>Complete rehearsal result</span><strong id="result"></strong></div>
+  <div class="stat"><span>Ball in central region</span><strong id="fraction"></strong></div>
+  <div class="stat"><span>Longest gap</span><strong id="gap"></strong></div>
+  <div class="stat"><span>Samples</span><strong id="samples"></strong></div>
+</div>
+<p id="summary"></p>
+<p>Metrics describe the entire selected ten-second rehearsal, including when you scrub the timeline. Passing requires at least 90% in the region and no gap over 0.5 seconds during the scored window.</p>
+<script>
+const DATA = /* REHEARSAL_DATA */ null;
+const $ = id => document.getElementById(id);
+let selected = 'tracking', time = 0, playing = true, last = null;
+const ctx = $('scene').getContext('2d'), cam = $('camera').getContext('2d');
+const project = ([x,y,z]) => [260 + 95*x + 65*y, 510 - 35*x + 38*y - 110*z];
+function polygon(points, fill, stroke) { ctx.beginPath(); points.forEach((p,i)=>{const q=project(p);i?ctx.lineTo(...q):ctx.moveTo(...q)});ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.stroke()} }
+function line(points,color,width=2) { ctx.beginPath(); points.forEach((p,i)=>{let q=project(p);i?ctx.lineTo(...q):ctx.moveTo(...q)});ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(); }
+function ball(p,r=.12) {const [x,y]=project(p);ctx.beginPath();ctx.arc(x,y,r*115,0,Math.PI*2);ctx.fillStyle='#ff8d38';ctx.fill();ctx.strokeStyle='#5f310f';ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.moveTo(x-r*100,y);ctx.lineTo(x+r*100,y);ctx.stroke();}
+function player(p,color,label,finishing=false,brunson=false) {const [x,y,z]=p;
+  const foot=(side)=>[x,y+side*.13,z+.08], hip=(side)=>[x,y+side*.12,z+.9];
+  [-1,1].forEach(side=>{line([foot(side),hip(side)],'#172e4b',14);line([[x,y+side*.22,z+1.4],finishing&&side===-1?[x+.18,y-.2,z+1.75]:[x+.12,y+side*.42,z+1.02]],'#d7a179',10)});
+  polygon([[x,y-.23,z+.9],[x,y+.23,z+.9],[x,y+.27,z+1.45],[x,y-.27,z+1.45]],color,'#d6e4f0');
+  if(brunson){const n=project([x,y,z+1.14]);ctx.fillStyle='white';ctx.font='bold 16px system-ui';ctx.fillText('11',n[0]-8,n[1]);}
+  let h=project([x,y,z+1.65]);ctx.beginPath();ctx.arc(...h,16,0,Math.PI*2);ctx.fillStyle='#d7a179';ctx.fill();
+  let l=project([x,y,z]);ctx.fillStyle='#e7effa';ctx.font='bold 14px system-ui';ctx.fillText(label,l[0]-15,l[1]+28);
+}
+function drawScene(frame){ctx.clearRect(0,0,900,630);ctx.lineWidth=2;
+  polygon([[.5,-2,0],[4.5,-2,0],[4.5,2,0],[.5,2,0]],'#b47b45','#f5e0c2');
+  polygon([[2.9,-.75,.01],[4.5,-.75,.01],[4.5,.75,.01],[2.9,.75,.01]],'#3f697b','#f8e8d0');
+  polygon([[.65,-1.85,.02],[4.35,-1.85,.02],[4.35,1.85,.02],[.65,1.85,.02]],null,'#fff1d6');
+  const arc=[];for(let i=0;i<=50;i++){let a=-Math.PI/2+Math.PI*i/50;arc.push([4.2-1.4*Math.cos(a),1.4*Math.sin(a),.025])}line(arc,'#fff1d6');
+  line([[4.35,0,.05],[4.35,0,2.45]],'#8fa7bc',7);
+  polygon([[4.25,-.48,2.05],[4.25,.48,2.05],[4.25,.48,2.75],[4.25,-.48,2.75]],'#d3e9ec99','#d9eff5');
+  const rim=[];for(let i=0;i<=40;i++){let a=2*Math.PI*i/40;rim.push([3.94+.22*Math.cos(a),.22*Math.sin(a),2.22])}line(rim,'#f87530',4);
+  Object.entries(frame.positions).filter(([name])=>name!=='basketball')
+    .sort((a,b)=>project(a[1])[1]-project(b[1])[1])
+    .forEach(([name,p])=>{const red=name.startsWith('defender');
+      player(p,red?'#df3e4e':'#4e9bff',name==='player-b'?'Brunson #11':(red?'R':'B')+({a:1,b:2,c:3}[name.slice(-1)]),name==='player-b'&&['gather-b','layup-b'].includes(frame.cue),name==='player-b');});
+  ball(frame.positions.basketball);
+  // Camera icon and a sightline, illustrating the offline pan/tilt model.
+  const origin=DATA[selected].camera_position;let c=project(origin);let aim=frame.positions.basketball;
+  if(selected==='frozen')aim=DATA[selected].frames[0].positions.basketball;
+  ctx.setLineDash([6,6]);line([origin,aim],'#6be2be66',2);ctx.setLineDash([]);
+  ctx.fillStyle='#71ddb9';ctx.fillRect(c[0]-12,c[1]-8,24,16);ctx.font='13px system-ui';ctx.fillText('camera model',c[0]-40,c[1]+29);
+}
+function drawCamera(frame){cam.clearRect(0,0,640,480);cam.fillStyle='#111f30';cam.fillRect(0,0,640,480);
+  cam.strokeStyle='#263a50';cam.lineWidth=1;for(let x=0;x<640;x+=64){cam.beginPath();cam.moveTo(x,0);cam.lineTo(x,480);cam.stroke()}for(let y=0;y<480;y+=48){cam.beginPath();cam.moveTo(0,y);cam.lineTo(640,y);cam.stroke()}
+  cam.fillStyle='#48d5a10a';cam.fillRect(64,48,512,384);cam.strokeStyle='#71ddb9';cam.lineWidth=2;cam.strokeRect(64,48,512,384);
+  cam.strokeStyle='#9aaec4';cam.beginPath();cam.moveTo(310,240);cam.lineTo(330,240);cam.moveTo(320,230);cam.lineTo(320,250);cam.stroke();
+  const p=frame.pixel;if(frame.visible&&p){cam.beginPath();cam.arc(p[0],p[1],14,0,Math.PI*2);cam.fillStyle=frame.in_region?'#ff964b':'#ef6b6b';cam.fill();cam.strokeStyle='#743807';cam.stroke()}
+  cam.fillStyle='#edf4ff';cam.font='15px system-ui';cam.fillText(frame.visible?(frame.in_region?'In scoring region':'Outside scoring region'):'Ball outside camera view',20,30);
+}
+function update(){const trace=DATA[selected];const index=Math.min(trace.frames.length-1,Math.round(time/DATA[selected].duration_s*(trace.frames.length-1)));const f=trace.frames[index];drawScene(f);drawCamera(f);$('timeline').value=time;$('time').textContent=time.toFixed(2)+' s';$('cue').textContent=({'dribble-a':'B1 dribbles · B3 cuts · Red matches up','pass-a-to-b':'Pass to Jalen Brunson #11','dribble-b':'Brunson drives past R2','gather-b':'Brunson gathers and jumps','layup-b':'Brunson finishes the layup','basket':'Basket · ball drops through the rim','complete':'Possession complete'})[f.cue]||f.cue;}
+function updateStats(){const r=DATA[selected].result;$('result').textContent=r.passed?'PASS':'FAIL';$('result').style.color=r.passed?'#71ddb9':'#ff9393';$('fraction').textContent=r.metrics.in_frame_pct.toFixed(1)+'%';$('gap').textContent=r.metrics.longest_gap_s.toFixed(2)+' s';$('samples').textContent=r.metrics.samples;$('summary').textContent=r.summary;}
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';if(time>=DATA[selected].duration_s&&playing)time=0};
+$('reset').onclick=()=>{time=0;update()};
+$('timeline').oninput=e=>{playing=false;$('play').textContent='Play';time=Number(e.target.value);update()};
+$('mode').onchange=e=>{selected=e.target.value;time=0;updateStats();update()};
+function tick(now){if(last!==null&&playing){time+=Math.min((now-last)/1000,.1);if(time>=DATA[selected].duration_s){time=DATA[selected].duration_s;playing=false;$('play').textContent='Play'}}last=now;update();requestAnimationFrame(tick)}
+if(DATA){$('timeline').max=DATA[selected].duration_s;updateStats();requestAnimationFrame(tick)}else{$('summary').textContent='Generate this preview with: python3 scripts/basketball.py prepare';$('play').disabled=true}
+</script>
+</html>

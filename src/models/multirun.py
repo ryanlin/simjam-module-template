@@ -147,12 +147,18 @@ async def run_multi(
     if not views:
         return scoring.failure("no cameras configured")
 
-    fast_break = params.play == "fast_break"
+    fast_break = params.play in {"fast_break", "three_on_three"}
     play = None
     if fast_break:
         # Launch before anything else: it is a world reset, which sends the arms home
         # and may restart the simulator clock that the loop below measures from.
-        play = make_play() if make_play is not None else brunson.FastBreak(world, params.ball, hoop=params.hoop)
+        if make_play is not None:
+            play = make_play()
+        elif params.play == "three_on_three":
+            from models.three_on_three import ThreeOnThree
+            play = ThreeOnThree(world, params.ball, hoop=params.hoop)
+        else:
+            play = brunson.FastBreak(world, params.ball, hoop=params.hoop)
         await play.launch()
 
     lenses = {v.name: lens for v, lens in zip(views, await asyncio.gather(*(_lens(v.camera) for v in views)))}
@@ -246,6 +252,7 @@ async def run_multi(
                 layup_result = layup_task.result()
             elif not layup_task.done():
                 layup_task.cancel()
+                await asyncio.gather(layup_task, return_exceptions=True)
         if params.track:
             await multicam.home_all(rigs)
 
@@ -264,11 +271,12 @@ async def run_multi(
     metrics.update(director.summary())
     if fast_break:
         scored = bool(layup_result and layup_result.get("scored"))
-        metrics["fast_break_scored"] = scored
-        metrics["fast_break_time_s"] = float(layup_result["time_s"]) if layup_result else None
+        metrics["three_on_three_scored" if params.play == "three_on_three" else "fast_break_scored"] = scored
+        metrics["three_on_three_time_s" if params.play == "three_on_three" else "fast_break_time_s"] = float(layup_result["time_s"]) if layup_result else None
         if result["passed"] and not scored:
             result["passed"] = False
-            result["summary"] = "the cameras kept the ball in frame, but the fast break did not finish: " + (
+            label = "3-on-3 possession" if params.play == "three_on_three" else "fast break"
+            result["summary"] = f"the cameras kept the ball in frame, but the {label} did not finish: " + (
                 layup_result["summary"] if layup_result else "it was still running when scoring stopped"
             )
     elif params.layup:

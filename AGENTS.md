@@ -198,7 +198,7 @@ Scripts that connect to the machine take the address and API key from environmen
 
 ## The machine today
 
-Read from the live config at 20:18 UTC, Dec 11. `team-green` runs the fast-break scene on release `0.0.6` (module entry on `latest`). `machine-configs/isaac.json` matches it except for the figure and ball models, described after the table.
+Read from the live config at 20:18 UTC, Dec 11. `team-green` runs the fast-break scene on release `0.0.7` (module entry on `latest`; `0.0.7` adds the dribble, #53, and the `director-cam` camera, #55, which is in the config since 20:40 UTC). `machine-configs/isaac.json` matches it except for the figure and ball models, described after the table.
 
 | Name | What it is |
 | --- | --- |
