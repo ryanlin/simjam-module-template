@@ -144,13 +144,13 @@ Scripts that connect to the machine take the address and API key from environmen
 | `wall_left`, `wall_right` | fixed cube props at y = +1.1 and y = -1.1 that the ball rebounds off |
 | `world-state` | world state store service |
 
-Added by #24. **In `machine-configs/isaac.json`; on `team-green` only once #24's machine checklist is done.** None of it is used by the task.
+Added by #24 and live on `team-green` since 18:11 UTC. None of it is used by the task. With it, `run` passes as before and the simulator step is 32 ms (29 ms without).
 
 | Name | What it is |
 | --- | --- |
 | `court` | `usd` prop from `assets/court.usda` (tag `court-asset-1`): a regulation NBA court with no physics. Placed at x = -8.5344 m so the free-throw line is at x = 0, under `pick-arm`; the hoop is at (4.19, 0, 3.05). Floor markings are 2 to 8 mm above the ground plane. |
 | `baseline-arm-left`, `baseline-arm-right` | UR5e copies of `pick-arm` at (3.2, 1.2) and (3.2, -0.9) m, facing back at the ball: home pan +20 and -20 degrees (pan 0 faces -x) |
-| `baseline-cam-left`, `baseline-cam-right` | Their wrist cameras, set up like `wrist-cam`. About 1.25 m from the ball's line; together they see all of its path, each alone about 80%. |
+| `baseline-cam-left`, `baseline-cam-right` | Their wrist cameras, set up like `wrist-cam`. About 1.25 m from the ball's line; together they see all of its path, each alone about 80%. The ball is about 19 px in radius in their images. |
 | `sky-cam` | 1280x720, fixed at (0.6, 0, 5.0) m looking down at the lane |
 | `broadcast-cam` | 1280x720, fixed at (-5.5, -1.5, 3.4) m: arm, ball, figure and basket in one view |
 | `camera_idle_sec: 2` on `sim-world` | A camera unread for 2 s stops rendering. Without it the four extra cameras would each add 11 to 17 ms to every step. |
