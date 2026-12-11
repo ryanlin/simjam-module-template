@@ -6,7 +6,7 @@ Context for coding agents (and people) working in this repo. Read this first, th
 
 Our team's entry for Viam's Sim Jam hackathon (Friday, December 11, 2026). Submissions close at **4:30 PM New York time**; after that, judges run our simulation on our machine. Prefer the simplest thing that works over the best thing.
 
-We are building a robot simulation in which **an arm with a wrist camera tracks a bouncing ball**. The entry is a Viam module written in Python:
+We are building a robot simulation in which **camera arms around a basketball court follow the ball through a fast break, and the active camera switches when one loses it**. The first version, one arm tracking a bouncing ball, is still in the repo but is not what runs. The entry is a Viam module written in Python:
 
 | | |
 | --- | --- |
@@ -17,6 +17,8 @@ We are building a robot simulation in which **an arm with a wrist camera tracks 
 | Repo | a fork of `viam-devrel/simjam-module-template`; work lands on `main` here |
 
 ## The task
+
+**What is judged is the fast break with four cameras: see "The fast break" below.** The rest of this section describes the first version (one arm, a bouncing ball), which the service still runs when it has no `cameras` attribute. Nothing on `team-green` uses it.
 
 - **Scene:** the UR5e arm `pick-arm` with its wrist camera `wrist-cam`, and a ball that bounces along a path wider than the wrist camera's view. The ball and whatever it bounces on are props of the world component `sim-world`. The fixed `scene-cam` is only for watching.
 - **`run`:** the arm moves to keep the ball centred in the wrist camera image. It finds the ball from the camera image, not from simulator ground truth.
@@ -31,7 +33,7 @@ The thresholds are starting values. Keep them as named constants or service attr
 
 ### The multi-camera run (#26 to #29)
 
-Opt-in: it replaces the task above only when the `simjam-test` service has a `cameras` attribute. Without it, `run` is the single-arm task exactly as released.
+Opt-in: it replaces the task above only when the `simjam-test` service has a `cameras` attribute. Without it, `run` is the single-arm task exactly as released. The numbers below are the code's defaults; `team-green` overrides them (see "Service attributes on the machine" below), and with `"play": "fast_break"` the run is scored until the play ends.
 
 - **Every listed camera tracks.** Each camera's arm turns to follow the ball from its own image (`src/models/multicam.py`), all in one concurrent loop.
 - **One camera is active.** When the active camera has not seen the ball for more than 2 s of simulator time, the active camera becomes one that sees it now, the largest ball first; `last_resort` cameras are only taken when no other sees it (`src/models/director.py`).
@@ -87,15 +89,21 @@ This replaces the bouncing ball as the judged scene. The bouncing-ball code, ass
 
 **Service attributes on the machine:** `"play": "fast_break"`, `cameras` (wrist-cam on pick-arm, sky-cam on sky-arm, baseline-cam-left and baseline-cam-right on their arms, each with `base_m`), `acquire_s` 8, `window_s` 6, `lose_after_s` 0.4, `min_fraction` 0.7, `max_gap_s` 1.2, `min_loop_hz` 1.5.
 
-**Measured on the machine, inside the module, two cameras:**
+**Measured on the machine, release `0.0.6`, four cameras** (`reset` then `run`, 19:56 to 20:08 UTC):
+
+| | Runs | In frame | Longest gap | Loop |
+| --- | --- | --- | --- | --- |
+| No camera streams open in the app | 5 of 5 passed | 85 to 95% | 0.3 to 0.5 s | 1.9 to 2.2 Hz |
+| All six camera streams open | 5 of 6 passed (the one failure: the figure did not launch) | 95 to 100% | | 1.1 to 1.9 Hz |
+
+The floor is `min_loop_hz` 1.5, so open camera streams can fail a run as "not enough samples". The stadium (#41) made no measurable difference to the loop.
+
+**Measured earlier with two cameras** (`wrist-cam` and `sky-cam`), and not repeated with four:
 
 | | In frame | Longest gap | Result |
 | --- | --- | --- | --- |
-| Tracking and switching on | 90%, 76%, 95% | 0.3 to 0.9 s | passes |
 | `"track": false` | 68% | 2.1 s | fails |
 | `"switch": false` | 77%, 73% | 0.7, 1.7 s | one pass, one fail |
-
-The loop runs at about 2.2 Hz with two cameras, and under 1 Hz with all five, which is why only two are listed.
 
 **Things that were wrong and are fixed here:**
 
@@ -119,8 +127,11 @@ The loop runs at about 2.2 Hz with two cameras, and under 1 Hz with all five, wh
 | `scripts/track_live.py` | Runs the service's code against the live machine from a laptop, for tuning | #6 |
 | `tests/` | pytest tests; `src` is on the import path, so `from models.scoring import ...` | |
 | `machine-configs/isaac.json` | Copy of the machine config. Must match what `team-green` runs by the end. | #2, #3 |
-| `assets/ball.usda` | The bouncing ball, loaded by `sim-world` from a URL | #3 |
+| `assets/ball.usda` | The bouncing ball of the first version. Not in the scene now. | #3 |
 | `assets/court.usda` | The basketball court. Generated: change `scripts/make_court.py` and run it, don't edit the file. | #24 |
+| `assets/stadium.usda`, `scripts/make_stadium.py` | The stands and crowd, generated the same way | #39 |
+| `src/models/multirun.py`, `src/models/multicam.py`, `src/models/director.py` | The multi-camera run: the loop and scoring, one tracker per camera arm, and the choice of active camera | #26, #27, #29 |
+| `src/models/brunson.py` | The fast break (`FastBreak`), and the older `brunson` and `layup` shows | #21, #28, #36 |
 | `scripts/make_court.py` | Writes `assets/court.usda` from the NBA's regulation dimensions | #24 |
 | `machine-configs/mujoco.json` | From the template; unused, we are on Isaac | |
 | `meta.json` | Module manifest for the registry | #8 |
@@ -187,43 +198,36 @@ Scripts that connect to the machine take the address and API key from environmen
 
 ## The machine today
 
-`team-green` runs our scene (issues #2 and #3). `machine-configs/isaac.json` is a copy of it, plus our module and the `simjam-test` service, which go on the machine at the first release (#9).
+Read from the live config at 20:18 UTC, Dec 11. `team-green` runs the fast-break scene on release `0.0.6` (module entry on `latest`). `machine-configs/isaac.json` matches it except for the figure and ball models, described after the table.
 
 | Name | What it is |
 | --- | --- |
-| `sim-world` | `viam-labs:isaac-sim:world`, with `real_time: true` so simulator time keeps pace with the wall clock |
-| `pick-arm` | UR5e. Speed limits 120 deg/s and 480 deg/s^2. No gripper. |
-| `wrist-cam` | 640x480 with depth, on the arm's `wrist_3_link`, 15 frames per second |
-| `scene-cam` | 1280x720, fixed, behind the arm looking over it at the ball |
-| `ball` | `usd` prop from `assets/ball.usda` (tag `ball-asset-3`): orange, a regulation basketball (radius 0.119 m, 0.62 kg), restitution 1.0, no friction |
-| `wall_left`, `wall_right` | fixed cube props at y = +1.1 and y = -1.1 that the ball rebounds off |
+| `sim-world` | `viam-labs:isaac-sim:world`, with `real_time: true`, `camera_idle_sec: 2` (a camera unread for 2 s stops rendering), `dome_light: true` and four directional floodlights in `lighting` (#47) |
+| `court` | `usd` prop from `assets/court.usda` (tag `court-asset-2`): a regulation NBA court with no physics, at x = 14.9256 m. The near baseline is at x = 0.6 and the near hoop over (2.2, 0), 3.05 m up. |
+| `stadium` | `usd` prop from `assets/stadium.usda` (tag `stadium-asset-1`): stands behind the baseline (front row at x = -3.8) and along both sidelines (front rows at y = +10.6 and -10.6), 267 seated fans, no physics (#41) |
+| `brunson` | The figure: one rigid body with no gravity and no colliders, spawned at centre court (14.9256, 0, 0) |
+| `ball` | The fast-break ball: regulation size (radius 0.119 m), no gravity, spawned by his hand at (14.7056, -0.29, 1.05) |
+| `pick-arm`, `wrist-cam` | UR5e at the origin, 0.6 m behind the baseline. Home joints `[180, -90, 90, -173, -90, 0]`. Camera 640x480 with depth. |
+| `sky_tower`, `sky-arm`, `sky-cam` | 4 m tower at (-1.2, 0.9). Home joints `[177, -90, 90, -168, -90, 0]`: faces half court, but the near backboard hides the ball from it until the ball is about 5 m from the baseline. Camera 1280x720, colour only. |
+| `stand_left`, `stand_right`, `baseline-arm-left`, `baseline-arm-right`, `baseline-cam-left`, `baseline-cam-right` | 2 m stands at the sidelines, (9, +9) and (9, -9). Home joints `[123, -90, 90, -173, -90, 0]` and `[237, -90, 90, -173, -90, 0]`: both face half court. Cameras 640x480, colour only. The names are from when they stood by the baseline (#47 moved them). |
+| `broadcast_tower`, `broadcast-arm`, `broadcast-cam` | 4.5 m tower at (6.0, -8.3), just outside the sideline. Home joints `[297, -90, 90, -158, -90, 0]`. Camera 1280x720, colour only. Not in the service's `cameras`: it is for watching and for video. |
+| `scene-cam` | 1280x720, fixed at (-12, 0, 13) m looking at (12, 0, 0): the whole court |
 | `world-state` | world state store service |
-
-Added by #24 and live on `team-green` since 18:52 UTC. None of it is used by the task: `pick-arm`, `wrist-cam`, the walls and the figure are where they were.
-
-| Name | What it is |
-| --- | --- |
-| `court` | `usd` prop from `assets/court.usda` (tag `court-asset-2`): a regulation NBA court with no physics. Placed at x = 14.9256 m, which puts the baseline at x = 0.6: `pick-arm` is 0.6 m behind it, the ball's line 0.9 m inside it, and the hoop over (2.2, 0) at 3.05 m. The basket's support post is at (-1.8, 0), behind `pick-arm`. Floor markings are 2 to 8 mm above the ground plane. |
-| `stand_left`, `stand_right` | fixed cubes, 0.5 x 0.5 x 1.0 m, at (-0.3, +2.0) and (-0.3, -2.0) |
-| `sky_tower`, `broadcast_tower` | fixed cubes: 0.4 x 0.4 x 4.0 m at (-1.2, 0.9), and 0.5 x 0.5 x 4.5 m at (6.0, -8.3), just outside the sideline |
-| `baseline-arm-left`, `baseline-arm-right` | UR5e copies of `pick-arm` on the stands. Home joints `[123, -90, 90, -173, -90, 0]` and `[237, -90, 90, -173, -90, 0]`: both face half court, where the fast break starts, and follow the ball during `run`. |
-| `sky-arm`, `broadcast-arm` | UR5e copies of `pick-arm` on the towers. Home joints `[177, -90, 90, -168, -90, 0]` (`sky-arm` faces half court; the near backboard hides the ball from it until the ball is about 5 m from the baseline) and `[297, -90, 90, -158, -90, 0]`. |
-| `baseline-cam-left`, `baseline-cam-right` | 640x480 wrist cameras, colour only. Together they see all of the ball's path, each alone about 90%. Ball radius 18 to 31 px. |
-| `sky-cam` | 1280x720 wrist camera, colour only, 4.45 m up. Sees all of the ball's path. Ball radius about 22 px. |
-| `broadcast-cam` | 1280x720 wrist camera, colour only, 5 m up at the sideline. Sees the front of the basket and about 60% of the ball's path. Ball radius about 11 px. |
-| `camera_idle_sec: 2` on `sim-world` | A camera unread for 2 s stops rendering |
+| `simjam-test` | Our service, with the attributes listed under "The fast break" above |
 
 On every arm, pan (joint 0) 180 faces +x and increasing it turns toward +y; tilt (joint 3) -180 is level and increasing it tilts down.
 
-What we measured with this scene:
+**Where the machine differs from `machine-configs/isaac.json`** (since 20:09 UTC): the `brunson` and `ball` props load a detailed figure and a textured ball from a registry package, `brunson-ball-visuals` version `0.1.0`, listed under `packages` in the live config. `main` still points both at `assets/brunson.usda` and `assets/fastbreak_ball.usda`. The package is built by scripts under `scripts/` into the ignored `local/` directory (`docs/visual-upgrade.md`).
 
-- `reset` then `run` passes, 100% in frame, at the same loop rate as before (6.5 to 7 Hz) when nobody is watching the added cameras.
-- **Don't give an added camera depth.** With `depth: true` on them, streaming one during a run dropped the judged loop to 3 to 4 Hz and the run failed for too few samples. Colour only, the run passed with all six streams open (simulator at about 0.4x real time).
-- A colour-only camera's image source is named after the camera, not `color`, so `detect.read_rgb_image` does not work on the added cameras as it stands.
-- The `brunson` show still works with the bigger ball on release `0.0.2`. `BALL_RADIUS_M` in `brunson.py` is updated in the repo; the held ball sits 6 cm too high until the next release.
-- Not rerun with this scene: `"track": false` failing.
+**That change made the judged run worse, and it is not settled.** The released detector takes the new figure's skin and the ball as one blob, so `wrist-cam` never counts as having lost the ball and no camera switch happens. On `0.0.6`, `reset` then `run` at 20:13 UTC: 2 of 3 passed, 79 to 81% in frame, longest gap 0.9 to 1.3 s (limit 1.2), no switches. Either the old asset paths go back, or the detector in #51 is released with the new assets. See #9 and #51 before touching the machine.
 
-Numbers the code needs:
+Still true from earlier scenes:
+
+- **Don't give an added camera depth.** With `depth: true` on them, streaming one during a run dropped the loop far enough to fail the run for too few samples.
+- A colour-only camera's image source is named after the camera, not `color`. `detect.read_rgb_image` reads either (#35, #42).
+- Not rerun with four cameras: `"track": false` failing.
+
+Numbers the code needs. The `pick-arm` and wrist camera rows hold for every scene; the two ball rows and the notes after the table are for the bouncing-ball scene (`machine-configs/isaac-bounce.json`), not the fast break:
 
 | | |
 | --- | --- |
