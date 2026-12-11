@@ -185,10 +185,10 @@ def test_names_are_unique_and_valid_usd_identifiers():
 def test_sponsor_logo_is_centred_and_clear_of_the_court_markings():
     logo = next(e for e in court.elements() if e.name == "viam_centre_logo")
     assert logo.is_floor
-    assert logo.low[0] == pytest.approx(-2)
-    assert logo.high[0] == pytest.approx(2)
+    assert logo.low[0] == pytest.approx(-3)
+    assert logo.high[0] == pytest.approx(3)
     assert logo.low[1] == pytest.approx(-logo.high[1])
-    assert (logo.high[1] - logo.low[1]) / 4 == pytest.approx(57.16 / 294.07)
+    assert (logo.high[1] - logo.low[1]) / 6 == pytest.approx(57.16 / 294.07)
     assert court.Z_LINE < logo.low[2] == logo.high[2] <= 0.01
 
 

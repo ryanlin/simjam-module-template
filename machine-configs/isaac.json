@@ -27,7 +27,7 @@
           {
             "name": "court",
             "type": "usd",
-            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/d61085b4e893f308f2783d316037cd13b2dad104/assets/court.usda",
+            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/cf6a50e7486a7c033abce11503f58946a7abc473/assets/court.usda",
             "position": [
               14.9256,
               0,
