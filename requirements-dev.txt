@@ -1,1 +1,2 @@
 pytest
+usd-core>=24.8  # opens assets/court.usda in the tests
