@@ -190,7 +190,7 @@ class SimJamTest(Generic, EasyResource):
             acquire_s=self.acquire_s,
             min_loop_hz=float(attrs.get("min_loop_hz", multirun.MIN_LOOP_HZ)),
         )
-        if self.multi.play == "fast_break":
+        if self.multi.play in {"fast_break", "three_on_three"}:
             # After a module or simulator restart the figure and ball are gliding on their
             # launch velocity. Put them where the play starts, so the scene always waits there.
             try:
@@ -198,12 +198,18 @@ class SimJamTest(Generic, EasyResource):
             except RuntimeError:
                 pass  # no event loop (a unit test building the service by hand)
 
+    def _scripted_play(self):
+        if self.multi.play == "three_on_three":
+            from models.three_on_three import ThreeOnThree
+            return ThreeOnThree(self.world, self.ball, hoop=self.multi.hoop)
+        return brunson.FastBreak(self.world, self.ball)
+
     async def _to_start(self, after_s: float = 0.0) -> None:
         """Put the fast break's figure and ball back where the play starts, and keep them there."""
         try:
             if after_s > 0:
                 await asyncio.sleep(after_s)
-            await brunson.FastBreak(self.world, self.ball).hold()
+            await self._scripted_play().hold()
         except Exception:
             LOGGER.warning("could not put the figure and ball back at the start", exc_info=True)
 
@@ -231,10 +237,10 @@ class SimJamTest(Generic, EasyResource):
         await self.world.do_command({"command": "reset"})
         live_view.set_active(None)  # the director camera goes back to its default view
         # Fixed props may not move back on a world reset; the Brunson show (#21) moves the figure.
-        if self.multi.play == "fast_break":
+        if self.multi.play in {"fast_break", "three_on_three"}:
             # The fast break's figure and ball are launched by the world reset. Pin them at
             # half court until `run` launches them again; they have no gravity, so they stay.
-            await brunson.FastBreak(self.world, self.ball).hold()
+            await self._scripted_play().hold()
         else:
             try:
                 await brunson.park(self.world)
@@ -354,7 +360,7 @@ class SimJamTest(Generic, EasyResource):
             result = {"passed": False, "summary": f"run_task raised {type(e).__name__}: {e}", "metrics": {}}
         result.setdefault("metrics", {})["run_time_s"] = round(time.monotonic() - start, 2)
         self.last_result = result
-        if self.multi.play == "fast_break":
+        if self.multi.play in {"fast_break", "three_on_three"}:
             # Leave the scene as the next run will find it: figure and ball back at half court.
             await self._to_start(SHOW_END_S)
         return result
@@ -383,8 +389,11 @@ class SimJamTest(Generic, EasyResource):
             return await brunson.Show(self.world, self.ball).run()
         if cmd == "layup":
             return await brunson.Layup(self.world, self.ball).run()
+        if cmd == "three_on_three":
+            from models.three_on_three import ThreeOnThree
+            return await ThreeOnThree(self.world, self.ball, hoop=self.multi.hoop).run()
         if cmd == "fast_break":
             shown = await brunson.FastBreak(self.world, self.ball).run()
             await self._to_start(SHOW_END_S)
             return shown
-        raise ValueError(f"Unknown command {cmd!r}. Use reset, run, status, detect, brunson, layup or fast_break.")
+        raise ValueError(f"Unknown command {cmd!r}. Use reset, run, status, detect, brunson, layup, fast_break or three_on_three.")

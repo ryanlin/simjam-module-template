@@ -328,3 +328,11 @@ def test_a_new_camera_is_not_mistaken_for_a_dead_colour_only_one():
         camera = FakeCamera([named_image("color", scene())])
         asyncio.run(read_rgb_image(camera))
         assert camera.asked_for == ["color"]
+
+
+@pytest.mark.parametrize("red", [(173, 9, 14), (223, 62, 78), (215, 53, 66)])
+def test_three_on_three_red_jerseys_do_not_shift_ball(red):
+    image = scene((180, 220, 24, DEFAULT_BALL_COLOR), (440, 300, 100, red))
+    u, v, _ = find_ball(image)
+    assert (u, v) == pytest.approx((180, 220), abs=0.5)
+    assert find_ball(scene((440, 300, 100, red))) is None
