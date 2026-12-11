@@ -90,6 +90,7 @@ def _fmt(pixel) -> str:
 
 LOCK_SAMPLES = 3      # checks in a row with the ball in the region before scoring starts
 MAX_WALL_S = 60.0     # give up if the simulator clock stops advancing
+SHOW_END_S = 1.5      # after a fast break, leave the ball under the rim this long before putting the scene back
 
 
 class SimJamTest(Generic, EasyResource):
@@ -189,6 +190,22 @@ class SimJamTest(Generic, EasyResource):
             acquire_s=self.acquire_s,
             min_loop_hz=float(attrs.get("min_loop_hz", multirun.MIN_LOOP_HZ)),
         )
+        if self.multi.play == "fast_break":
+            # After a module or simulator restart the figure and ball are gliding on their
+            # launch velocity. Put them where the play starts, so the scene always waits there.
+            try:
+                asyncio.get_running_loop().create_task(self._to_start())
+            except RuntimeError:
+                pass  # no event loop (a unit test building the service by hand)
+
+    async def _to_start(self, after_s: float = 0.0) -> None:
+        """Put the fast break's figure and ball back where the play starts, and keep them there."""
+        try:
+            if after_s > 0:
+                await asyncio.sleep(after_s)
+            await brunson.FastBreak(self.world, self.ball).hold()
+        except Exception:
+            LOGGER.warning("could not put the figure and ball back at the start", exc_info=True)
 
     async def detect_ball(self, *, timeout: Optional[float] = None) -> dict:
         """Detect once using the camera; this command does not move anything."""
@@ -336,6 +353,9 @@ class SimJamTest(Generic, EasyResource):
             result = {"passed": False, "summary": f"run_task raised {type(e).__name__}: {e}", "metrics": {}}
         result.setdefault("metrics", {})["run_time_s"] = round(time.monotonic() - start, 2)
         self.last_result = result
+        if self.multi.play == "fast_break":
+            # Leave the scene as the next run will find it: figure and ball back at half court.
+            await self._to_start(SHOW_END_S)
         return result
 
     async def status(self) -> dict:
@@ -363,5 +383,7 @@ class SimJamTest(Generic, EasyResource):
         if cmd == "layup":
             return await brunson.Layup(self.world, self.ball).run()
         if cmd == "fast_break":
-            return await brunson.FastBreak(self.world, self.ball).run()
+            shown = await brunson.FastBreak(self.world, self.ball).run()
+            await self._to_start(SHOW_END_S)
+            return shown
         raise ValueError(f"Unknown command {cmd!r}. Use reset, run, status, detect, brunson, layup or fast_break.")

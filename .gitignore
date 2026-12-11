@@ -41,3 +41,6 @@ viam.json
 
 # Temporary archive written by `viam module reload`
 .VIAM_RELOAD_ARCHIVE.tar.gz
+
+# Generated visual assets, local draft configs, bundles, and previews.
+local/
