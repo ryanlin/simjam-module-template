@@ -88,10 +88,6 @@ MATERIALS: Dict[str, Tuple[Tuple[float, float, float], float]] = {
     "padding": ((0.03, 0.20, 0.50), 0.8),
 }
 
-# Materials that are see-through. The backboard is glass, so a camera behind
-# the basket still sees the court through it.
-OPACITY: Dict[str, float] = {"glass": 0.35}
-
 Point = Tuple[float, float, float]
 
 
@@ -329,7 +325,6 @@ def render() -> str:
             '                uniform token info:id = "UsdPreviewSurface"',
             f"                color3f inputs:diffuseColor = {_triple(colour)}",
             f"                float inputs:roughness = {_number(roughness)}",
-            *([f"                float inputs:opacity = {_number(OPACITY[name])}"] if name in OPACITY else []),
             "                token outputs:surface",
             "            }",
             "        }",
@@ -352,7 +347,6 @@ def render() -> str:
             f"        rel material:binding = </court/materials/{element.material}>",
             f"        point3f[] points = [{points}]",
             f"        color3f[] primvars:displayColor = [{_triple(colour)}]",
-            *([f"        float[] primvars:displayOpacity = [{_number(OPACITY[element.material])}]"] if element.material in OPACITY else []),
             '        uniform token subdivisionScheme = "none"',
             "    }",
             "",
