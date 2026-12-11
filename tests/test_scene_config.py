@@ -11,9 +11,9 @@ import pytest
 
 CONFIG = Path(__file__).resolve().parent.parent / "machine-configs" / "isaac.json"
 
-# The ball's measured path (issue #3): x stays at 1.5 m, radius 0.06 m.
+# The ball's path (issue #3): x stays at 1.5 m. Radius 0.119 m, a regulation basketball (#24).
 BALL_X_M = 1.5
-BALL_RADIUS_M = 0.06
+BALL_RADIUS_M = 0.119
 CLEARANCE_M = 0.25
 HEIGHT_M = 1.88  # he is listed at 6 ft 2 in
 
