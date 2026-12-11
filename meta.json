@@ -11,6 +11,12 @@
       "model": "hackathons:sim-lab-green:simjam-test",
       "markdown_link": "README.md",
       "short_description": "Runs the fast break with the camera arms following the ball, and reports pass or fail."
+    },
+    {
+      "api": "rdk:component:camera",
+      "model": "hackathons:sim-lab-green:director-cam",
+      "markdown_link": "README.md",
+      "short_description": "Shows whichever camera has the ball: it cuts to another camera when the active one loses it."
     }
   ],
   "entrypoint": "dist/main",

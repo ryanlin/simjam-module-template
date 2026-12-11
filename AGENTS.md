@@ -11,7 +11,7 @@ We are building a robot simulation in which **camera arms around a basketball co
 | | |
 | --- | --- |
 | Module | `hackathons:sim-lab-green` (already registered in the Viam registry) |
-| Model it provides | `hackathons:sim-lab-green:simjam-test`, a generic service |
+| Models it provides | `hackathons:sim-lab-green:simjam-test`, a generic service, and `hackathons:sim-lab-green:director-cam`, a camera that shows whichever camera the run has as active (`src/models/director_cam.py`, state in `src/models/live_view.py`) |
 | Simulator | Isaac Sim on a Viam cloud GPU, through the `viam-labs:isaac-sim` module |
 | Machine | `team-green`, in the `hackathons` org, location "Sim Jam" |
 | Repo | a fork of `viam-devrel/simjam-module-template`; work lands on `main` here |
