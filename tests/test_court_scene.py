@@ -185,25 +185,32 @@ def test_names_are_unique_and_valid_usd_identifiers():
 def test_sponsor_logo_is_centred_and_clear_of_the_court_markings():
     logo = next(e for e in court.elements() if e.name == "viam_centre_logo")
     assert logo.is_floor
-    assert logo.low[0] == pytest.approx(-3)
-    assert logo.high[0] == pytest.approx(3)
+    assert logo.low[0] == pytest.approx(-4)
+    assert logo.high[0] == pytest.approx(4)
     assert logo.low[1] == pytest.approx(-logo.high[1])
-    assert (logo.high[1] - logo.low[1]) / 6 == pytest.approx(57.16 / 294.07)
+    assert (logo.high[1] - logo.low[1]) / 8 == pytest.approx(57.16 / 294.07)
     assert court.Z_LINE < logo.low[2] == logo.high[2] <= 0.01
 
 
-def test_three_sponsor_panels_stay_off_court_with_logos_on_the_inward_face():
+def test_sponsor_panels_cover_four_sides_and_stay_off_court():
     named = {e.name: e for e in court.elements()}
     panels = [e for e in named.values() if re.fullmatch(r"viam_panel_\d+", e.name)]
-    assert len(panels) == 3
+    assert len(panels) == 10
+    counts = [0, 0, 0, 0]
     for i, panel in enumerate(panels, 1):
-        logo = named[f"viam_panel_logo_{i}"]
-        assert court.HALF_WIDTH + court.LINE_WIDTH < logo.low[1] < panel.low[1]
-        assert logo.low[1] == logo.high[1]
-        for axis in (0, 2):
-            assert panel.low[axis] < logo.low[axis] < logo.high[axis] < panel.high[axis]
-        assert panel.low[0] > -court.HALF_LENGTH
-        assert panel.high[0] < court.HALF_LENGTH
+        centre = (np.array(panel.low) + np.array(panel.high)) / 2
+        side_axis = 1 if abs(centre[1]) > court.HALF_WIDTH else 0
+        tangent = 1 - side_axis
+        boundary = court.HALF_WIDTH if side_axis == 1 else court.HALF_LENGTH
+        assert min(abs(panel.low[side_axis]), abs(panel.high[side_axis])) > boundary + court.LINE_WIDTH
+        counts[2 * side_axis + int(centre[side_axis] > 0)] += 1
+        for prefix in ("viam_panel_logo_", "viam_panel_rear_logo_"):
+            logo = named[f"{prefix}{i}"]
+            assert logo.low[side_axis] == logo.high[side_axis]
+            assert abs(logo.low[side_axis] - centre[side_axis]) > court.SPONSOR_PANEL_DEPTH / 2
+            for axis in (tangent, 2):
+                assert panel.low[axis] < logo.low[axis] < logo.high[axis] < panel.high[axis]
+    assert counts == [2, 2, 3, 3]
 
 
 def test_sponsor_triangles_have_nonzero_area_and_face_the_viewer():
@@ -214,7 +221,12 @@ def test_sponsor_triangles_have_nonzero_area_and_face_the_viewer():
             a, b, c = (np.array(element.points[i]) for i in face)
             normal = np.cross(b - a, c - a)
             assert np.linalg.norm(normal) > 1e-8
-            assert normal[2] > 0 if element.is_floor else normal[1] < 0
+            if element.is_floor:
+                assert normal[2] > 0
+            else:
+                centre = (np.array(element.low) + np.array(element.high)) / 2
+                inward = np.dot(normal[:2], -centre[:2])
+                assert inward < 0 if "rear_logo" in element.name else inward > 0
 
 
 def test_every_face_refers_to_points_that_exist():
