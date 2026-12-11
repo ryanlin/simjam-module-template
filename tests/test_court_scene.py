@@ -182,6 +182,41 @@ def test_names_are_unique_and_valid_usd_identifiers():
     assert all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", n) for n in names)
 
 
+def test_sponsor_logo_is_centred_and_clear_of_the_court_markings():
+    logo = next(e for e in court.elements() if e.name == "viam_centre_logo")
+    assert logo.is_floor
+    assert logo.low[0] == pytest.approx(-2)
+    assert logo.high[0] == pytest.approx(2)
+    assert logo.low[1] == pytest.approx(-logo.high[1])
+    assert (logo.high[1] - logo.low[1]) / 4 == pytest.approx(57.16 / 294.07)
+    assert court.Z_LINE < logo.low[2] == logo.high[2] <= 0.01
+
+
+def test_three_sponsor_panels_stay_off_court_with_logos_on_the_inward_face():
+    named = {e.name: e for e in court.elements()}
+    panels = [e for e in named.values() if re.fullmatch(r"viam_panel_\d+", e.name)]
+    assert len(panels) == 3
+    for i, panel in enumerate(panels, 1):
+        logo = named[f"viam_panel_logo_{i}"]
+        assert court.HALF_WIDTH + court.LINE_WIDTH < logo.low[1] < panel.low[1]
+        assert logo.low[1] == logo.high[1]
+        for axis in (0, 2):
+            assert panel.low[axis] < logo.low[axis] < logo.high[axis] < panel.high[axis]
+        assert panel.low[0] > -court.HALF_LENGTH
+        assert panel.high[0] < court.HALF_LENGTH
+
+
+def test_sponsor_triangles_have_nonzero_area_and_face_the_viewer():
+    for element in court.elements():
+        if "logo" not in element.name:
+            continue
+        for face in element.faces:
+            a, b, c = (np.array(element.points[i]) for i in face)
+            normal = np.cross(b - a, c - a)
+            assert np.linalg.norm(normal) > 1e-8
+            assert normal[2] > 0 if element.is_floor else normal[1] < 0
+
+
 def test_every_face_refers_to_points_that_exist():
     for e in court.elements():
         assert e.material in court.MATERIALS

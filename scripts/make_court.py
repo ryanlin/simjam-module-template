@@ -69,7 +69,8 @@ Z_APRON = 0.002
 Z_WOOD = 0.004
 Z_PAINT = 0.006
 Z_LINE = 0.008
-FLOOR_TOP = Z_LINE
+Z_SPONSOR = 0.010  # painted over the centre markings, without flickering
+FLOOR_TOP = Z_SPONSOR
 
 PLANK_WIDTH = 0.254  # strips of slightly different wood, running the court's length
 
@@ -86,7 +87,34 @@ MATERIALS: Dict[str, Tuple[Tuple[float, float, float], float]] = {
     "net": ((0.93, 0.93, 0.93), 0.9),
     "support": ((0.10, 0.12, 0.18), 0.7),
     "padding": ((0.03, 0.20, 0.50), 0.8),
+    "sponsor_black": ((0.015, 0.015, 0.015), 0.9),
+    "sponsor_white": ((0.95, 0.95, 0.95), 0.9),
 }
+
+# Official Viam wordmark outlines, in the SVG's 294.07 x 57.16 coordinates.
+# Source: https://cdn.prod.website-files.com/62fba5686b6d47fe2a1ed2a6/62fba5686b6d47723d1ed2af_VIAM-logo-white.svg
+# Triangles preserve the concave silhouettes without external textures or fonts.
+VIAM_GLYPHS = (
+    (((42.69, 28.8), (21.27, 0), (0, 0), (42.69, 57.16), (85.39, 0), (64.26, 0)),
+     ((0, 1, 2), (0, 2, 3), (5, 0, 3), (3, 4, 5))),
+    (((107, 0), (89.92, 0), (89.92, 57.16), (107, 57.16)),
+     ((3, 0, 1), (1, 2, 3))),
+    (((111.53, 57.16), (132.66, 57.16), (154.22, 28.36), (175.64, 57.16),
+      (196.91, 57.16), (154.22, 0)),
+     ((5, 0, 1), (5, 1, 2), (5, 2, 3), (3, 4, 5))),
+    (((294.07, 0), (271.35, 0), (247.62, 28.94), (224.03, 0), (201.45, 0),
+      (201.45, 57.16), (218.38, 57.16), (218.38, 20.84), (247.61, 57.16),
+      (276.99, 20.84), (276.99, 57.16), (294.07, 57.16)),
+     ((11, 0, 1), (2, 3, 4), (4, 5, 6), (4, 6, 7), (2, 4, 7),
+      (2, 7, 8), (1, 2, 8), (1, 8, 9), (11, 1, 9), (9, 10, 11))),
+)
+
+CENTRE_LOGO_WIDTH = 4.0
+SPONSOR_PANEL_CENTRES = (-8.0, 0.0, 8.0)
+SPONSOR_PANEL_Y = HALF_WIDTH + 0.8
+SPONSOR_PANEL_WIDTH = 3.2
+SPONSOR_PANEL_HEIGHT = 0.95
+SPONSOR_PANEL_DEPTH = 0.12
 
 Point = Tuple[float, float, float]
 
@@ -280,9 +308,40 @@ def _end() -> List[Element]:
     return out
 
 
+def _wordmark(name: str, material: str, centre: Point, width: float,
+              upright: bool = False) -> Element:
+    """Logo readable from the -y broadcast side, on the floor or a panel."""
+    points = []
+    faces = []
+    scale = width / 294.07
+    for outline, triangles in VIAM_GLYPHS:
+        offset = len(points)
+        for x, y in outline:
+            u, v = (x - 294.07 / 2) * scale, (57.16 / 2 - y) * scale
+            points.append((centre[0] + u, centre[1] if upright else centre[1] + v,
+                           centre[2] + v if upright else centre[2]))
+        faces.extend(tuple(offset + i for i in face) for face in triangles)
+    return Element(name, material, tuple(points), tuple(faces))
+
+
+def _sponsorship() -> List[Element]:
+    out = [_wordmark("viam_centre_logo", "sponsor_black", (0, 0, Z_SPONSOR),
+                     CENTRE_LOGO_WIDTH)]
+    for i, x in enumerate(SPONSOR_PANEL_CENTRES, 1):
+        y0 = SPONSOR_PANEL_Y - SPONSOR_PANEL_DEPTH / 2
+        out.append(_box(f"viam_panel_{i}", "sponsor_black",
+                        (x - SPONSOR_PANEL_WIDTH / 2, y0, Z_APRON),
+                        (x + SPONSOR_PANEL_WIDTH / 2, y0 + SPONSOR_PANEL_DEPTH,
+                         Z_APRON + SPONSOR_PANEL_HEIGHT)))
+        out.append(_wordmark(f"viam_panel_logo_{i}", "sponsor_white",
+                             (x, y0 - 0.004, Z_APRON + SPONSOR_PANEL_HEIGHT / 2),
+                             2.6, upright=True))
+    return out
+
+
 def elements() -> List[Element]:
     """Every piece of the court, in the file's frame (origin at centre court)."""
-    out = _floor()
+    out = _floor() + _sponsorship()
     for element in _end():
         out.append(Element(f"{element.name}_a", element.material, element.points, element.faces))
         out.append(_mirror(element, f"{element.name}_b"))
