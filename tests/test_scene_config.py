@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-CONFIG = Path(__file__).resolve().parent.parent / "machine-configs" / "isaac.json"
+CONFIG = Path(__file__).resolve().parent.parent / "machine-configs" / "isaac-bounce.json"  # the bouncing-ball scene, kept but no longer on the machine (#36)
 
 # The ball's path (issue #3): x stays at 1.5 m. Radius 0.119 m, a regulation basketball (#24).
 BALL_X_M = 1.5
