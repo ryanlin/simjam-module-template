@@ -73,7 +73,7 @@ ARM_HALF_WIDTH = 0.04
 MATERIALS: Dict[str, Tuple[float, float, float]] = {
     "concrete": (0.03, 0.03, 0.035),       # black steps
     "seat": (0.0012, 0.1441, 0.4564),      # Knicks blue, #046AB4 on screen
-    "seat_orange": (0.807, 0.016, 0.006),  # red-orange, #E82212 on screen (hue 5 deg); see above
+    "seat_orange": (0.9047, 0.227, 0.0212),  # Knicks orange, #F48328 on screen (hue 27 deg)
     "seat_white": (0.92, 0.92, 0.92),      # white
     "jersey_blue": (0.00, 0.147, 0.468),
     "jersey_white": (0.92, 0.92, 0.92),
