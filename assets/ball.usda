@@ -47,9 +47,10 @@ def Xform "ball" (
     )
     {
         float physics:restitution = 0.97
-        float physics:staticFriction = 0.2
-        float physics:dynamicFriction = 0.2
+        float physics:staticFriction = 0
+        float physics:dynamicFriction = 0
         uniform token physxMaterial:restitutionCombineMode = "max"
-        uniform token physxMaterial:frictionCombineMode = "min"
+        # No friction, so floor contacts don't slow the sideways travel or add spin.
+    uniform token physxMaterial:frictionCombineMode = "min"
     }
 }
