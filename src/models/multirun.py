@@ -147,6 +147,10 @@ async def run_multi(
     if not views:
         return scoring.failure("no cameras configured")
 
+    detection_options = {"track": params.track}
+    if params.play == "three_on_three":
+        from models.detect import find_three_on_three_ball
+        detection_options["detect"] = find_three_on_three_ball
     fast_break = params.play in {"fast_break", "three_on_three"}
     play = None
     if fast_break:
@@ -197,7 +201,7 @@ async def run_multi(
             # The trackers only need time differences, so estimate "now" before the reads.
             estimate = now + (clock() - now_wall)
             got = await asyncio.gather(
-                multicam.step_all(rigs, estimate, track=params.track),
+                multicam.step_all(rigs, estimate, **detection_options),
                 world.do_command({"command": "get_prop_pose", "prop": params.ball}),
                 world.do_command({"command": "status"}),
                 *(_safe_end(v.arm) for v in armed),

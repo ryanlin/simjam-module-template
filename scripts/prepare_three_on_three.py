@@ -38,6 +38,11 @@ def prepare(config, asset_base):
                     ("/player-red.usda" if name.startswith("red") else "/player-blue.usda"),
                     position=position, orientation_wxyz=orientation, world_state=False)
     attrs = service.setdefault("attributes", {})
+    # The two baseline rigs face half-court and add read latency without
+    # covering this near-basket possession. Keep their components intact.
+    selected = [c for c in attrs.get("cameras", []) if c["camera"] in {"wrist-cam", "sky-cam"}]
+    if len(selected) == 2:
+        attrs["cameras"] = selected
     attrs["play"] = "three_on_three"
     attrs["max_window_s"] = 40
     attrs["hoop"] = list(hoop)

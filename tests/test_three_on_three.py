@@ -38,6 +38,7 @@ class ProductionTests(unittest.IsolatedAsyncioTestCase):
         for actual, expected in zip(poses["ball"][0],
                                     [poses["blue-1"][0][0] - .22, poses["blue-1"][0][1] - .29, 1.05]):
             self.assertAlmostEqual(actual, expected)
+        self.assertGreater(poses["blue-1"][0][0], 8.0)
         self.assertAlmostEqual(positions_at(DURATION_S)["ball"][0][2], .12)
 
     def test_live_config_preserves_other_resources(self):
