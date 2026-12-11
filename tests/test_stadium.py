@@ -263,21 +263,26 @@ def test_the_orange_seats_stay_clear_of_the_detector_on_screen(name, brightness)
     assert find_ball(np.full((480, 640, 3), rgb, dtype=np.uint8)) is None
 
 
-def test_the_seat_rows_alternate_knicks_blue_and_orange():
+@pytest.mark.parametrize("side, colours", [
+    ("left", ["seat", "seat_orange"]),      # +y: Knicks blue and orange
+    ("right", ["seat", "seat_white"]),      # -y: Knicks blue and white
+])
+def test_each_sideline_stand_alternates_its_own_colours(side, colours):
     benches = {}
     for b in stadium.boxes():
-        if b.part == "bench":
+        on_side = b.low[1] > 0 if side == "left" else b.high[1] < 0
+        if b.part == "bench" and on_side and b.low[0] > stadium.BASELINE_FRONT_X:
             benches.setdefault(round(b.low[2], 3), set()).add(b.material)
     rows = [benches[z] for z in sorted(benches)]
-    assert rows[0] == {"seat"} and rows[1] == {"seat_orange"}
-    assert all(r != rows[i + 1] for i, r in enumerate(rows[:-1]))
+    assert len(rows) == stadium.ROWS
+    assert rows == [{colours[i % 2]} for i in range(len(rows))]
 
 
 def test_a_crowd_frame_has_no_ball_in_it():
     """A frame filled with fans' heads and jerseys, as the far stands look in a wide camera."""
     rng = np.random.default_rng(0)
     frame = np.zeros((480, 640, 3), dtype=np.uint8)
-    names = list(stadium.JERSEYS) + list(stadium.SKINS) + ["seat", "seat_orange", "concrete"]
+    names = list(stadium.JERSEYS) + list(stadium.SKINS) + ["seat", "seat_orange", "seat_white", "concrete"]
     for y in range(0, 480, 16):
         for x in range(0, 640, 16):
             frame[y:y + 16, x:x + 16] = [round(255 * c) for c in stadium.MATERIALS[names[rng.integers(len(names))]]]

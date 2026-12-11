@@ -72,8 +72,9 @@ ARM_HALF_WIDTH = 0.04
 # Knicks orange is left out on purpose: the detector would see it as the ball.
 MATERIALS: Dict[str, Tuple[float, float, float]] = {
     "concrete": (0.03, 0.03, 0.035),       # black steps
-    "seat": (0.00, 0.147, 0.468),          # Knicks royal blue, #006BB6 on screen
-    "seat_orange": (0.807, 0.016, 0.006),  # red-orange, #E82212 on screen (hue 5 deg)
+    "seat": (0.0012, 0.1441, 0.4564),      # Knicks blue, #046AB4 on screen
+    "seat_orange": (0.9047, 0.227, 0.0212),  # Knicks orange, #F48328 on screen (hue 27 deg)
+    "seat_white": (0.92, 0.92, 0.92),      # white
     "jersey_blue": (0.00, 0.147, 0.468),
     "jersey_white": (0.92, 0.92, 0.92),
     "jersey_grey": (0.515, 0.527, 0.539),
@@ -122,6 +123,13 @@ class Stand:
         return Box(part, material, low, high)  # type: ignore[arg-type]
 
 
+# Seat colours of each stand's rows, front row first, alternating. Left is +y.
+ROW_COLOURS = {
+    "baseline": ("seat", "seat_orange"),   # Knicks blue and orange
+    "left": ("seat", "seat_orange"),       # Knicks blue and orange
+    "right": ("seat", "seat_white"),       # Knicks blue and white
+}
+
 STANDS = (
     Stand("baseline", BASELINE_SPAN, BASELINE_SECTION_SEATS),
     Stand("left", SIDELINE_SPAN, SIDELINE_SECTION_SEATS),
@@ -158,7 +166,7 @@ def boxes() -> List[Box]:
             tread = (row + 1) * ROW_RISE
             # The step itself, solid to the ground, the full length of the stand.
             out.append(stand.box("concrete", "concrete", (u0, u0 + ROW_DEPTH), (first, last), (0.0, tread)))
-            seat = "seat" if row % 2 == 0 else "seat_orange"  # alternating Knicks rows
+            seat = ROW_COLOURS[stand.name][row % 2]  # alternating rows
             for start, seats in layout:
                 end = start + len(seats) * SEAT_PITCH
                 out.append(stand.box("bench", seat, (u0 + BENCH[0], u0 + BENCH[1]), (start, end), (tread, tread + BENCH[2])))
