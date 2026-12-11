@@ -17,6 +17,8 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
+from models import live_view
+
 if TYPE_CHECKING:
     from viam.components.camera import Camera
 
@@ -135,20 +137,17 @@ def _pick_color(images):
     return pictures[0] if pictures else None
 
 
-async def read_rgb_image(camera: Camera, *, timeout: float = 5.0) -> NDArray[np.uint8]:
-    """Read and decode the named color image from a Viam RGB-D camera.
+async def read_color_image(camera: Camera, *, timeout: float = 5.0):
+    """Read a camera's colour picture, still encoded (a Viam NamedImage).
 
-    Selecting the source explicitly avoids accidentally decoding the depth
-    image. Viam's Pillow helper handles JPEG, PNG, and its native RGBA format.
-    A colour-only camera whose single image has another name is read too.
-    Missing or undecodable color images raise ValueError; an expired camera
-    read raises asyncio.TimeoutError. Camera metadata is not used as a clock.
+    Asks for the source named "color", which keeps an RGB-D camera's depth map
+    off the wire. A colour-only camera whose single image has another name is
+    read too. The picture is also remembered for the director camera
+    (models/live_view.py). Raises ValueError when the camera has no colour
+    image, and asyncio.TimeoutError when the read takes longer than `timeout`.
     """
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be finite and greater than zero")
-
-    # Keep SDK imports out of the pure array detector's import path.
-    from viam.media.utils.pil import viam_to_pil_image
 
     color_image = None
     if not _is_unnamed(camera):
@@ -168,6 +167,23 @@ async def read_rgb_image(camera: Camera, *, timeout: float = 5.0) -> NDArray[np.
             # "color" source and only missed once keeps being asked for it by
             # name, so its depth map is not fetched on every read from then on.
             _remember_unnamed(camera)
+    live_view.remember(getattr(camera, "name", None), color_image)
+    return color_image
+
+
+async def read_rgb_image(camera: Camera, *, timeout: float = 5.0) -> NDArray[np.uint8]:
+    """Read and decode the named color image from a Viam RGB-D camera.
+
+    Selecting the source explicitly avoids accidentally decoding the depth
+    image. Viam's Pillow helper handles JPEG, PNG, and its native RGBA format.
+    A colour-only camera whose single image has another name is read too.
+    Missing or undecodable color images raise ValueError; an expired camera
+    read raises asyncio.TimeoutError. Camera metadata is not used as a clock.
+    """
+    # Keep SDK imports out of the pure array detector's import path.
+    from viam.media.utils.pil import viam_to_pil_image
+
+    color_image = await read_color_image(camera, timeout=timeout)
 
     try:
         with viam_to_pil_image(color_image) as decoded:

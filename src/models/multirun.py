@@ -29,7 +29,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from models import brunson, multicam, scoring
+from models import brunson, live_view, multicam, scoring
 from models.camera_pose import world_to_camera
 from models.director import Director
 
@@ -205,6 +205,7 @@ async def run_multi(
 
             seen_once = seen_once or any(s is not None for s in sightings.values())
             active = director.update(now, sightings)
+            live_view.set_active(active)  # what the director camera shows (models/director_cam.py)
             inside, error = False, None
             if active is not None:
                 inside, error = _check(
