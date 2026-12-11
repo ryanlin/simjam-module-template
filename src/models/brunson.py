@@ -472,15 +472,15 @@ class Layup(Show):
 # restores that velocity. Only the stop, the jump and the shot are scripted.
 
 FB_FIGURE = "brunson"               # the one-piece figure prop; its origin is the floor point between his feet
-FB_HAND_OFFSET_M = (-0.19, -0.29, 1.05)  # ball centre from the figure's origin: in front of his right hand, clear of the leg
+FB_HAND_OFFSET_M = (-0.22, -0.29, 1.05)  # ball centre from the figure's origin: in front of his right hand, clear of the leg
 FB_TAKEOFF_FROM_HOOP_M = 1.3        # he stops and jumps this far short of the hoop centre, on the side he comes from
 FB_JUMP_HEIGHT_M = 0.9
 FB_JUMP_UPDATES = 6                 # figure updates for the whole jump (even); each also moves the ball until it is shot
-FB_SHOT_SPEED_M_S = 3.0             # the ball along its scripted arc
+FB_SHOT_SPEED_M_S = 2.0             # the ball along its scripted arc
 FB_STEP_HZ = 6.0                    # updates per second the scripted part aims for; the machine manages about this for one or two props
 FB_POLL_S = 0.15                    # how often to check where he is during the run
 FB_RUN_TIMEOUT_S = 40.0             # wall-clock; the run takes about 4 s of simulator time
-FB_DROP_UPDATES = 4                 # the ball has no gravity, so its fall from the rim to the floor is scripted too
+FB_DROP_UPDATES = 6                 # the ball has no gravity, so its fall from the rim to the floor is scripted too
 FB_STAGES = ("launch", "run", "jump", "shot", "drop", "done")
 
 
