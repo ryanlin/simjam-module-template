@@ -1,10 +1,10 @@
-# Ball tracker: an arm that keeps a bouncing ball in view
+# Fast break: robot camera arms follow the ball to the basket
 
-A UR5e arm in Isaac Sim uses its wrist camera to follow an orange ball that bounces back and forth between two walls. The arm finds the ball in the camera image and turns to keep it centred. A run passes when the ball stays in the central part of the image for 5 seconds; the check uses the simulator's true ball position, so the arm cannot mark its own work.
+On a regulation basketball court in Isaac Sim, a blocky Jalen Brunson takes the ball from centre court, runs to the basket, jumps and puts it through the rim. Two UR5e arms carry cameras, one at court level behind the baseline and one on a tower above it. Each finds the ball in its own image and turns to follow it, and the "active" camera changes when the one in use loses the ball. A run passes when the active camera kept the ball in the central part of its image through the play and he scored. The check uses the simulator's true ball position, so the cameras cannot mark their own work.
 
 - Simulator: Isaac Sim in the cloud
-- Module: `hackathons:sim-lab-green`
-- Team: Team Green ([@ryanlin](https://github.com/ryanlin), [@krizhan](https://github.com/krizhan))
+- Module: `hackathons:sim-lab-green` (version `0.0.5`)
+- Team: Team Green ([@ryanlin](https://github.com/ryanlin), [@krizhan](https://github.com/krizhan), [@RaufBairamov97](https://github.com/RaufBairamov97))
 - Video: none yet
 
 ## Run it
@@ -14,7 +14,7 @@ You need a Viam account and an organization you can create machines in. Nothing 
 1. In the [Viam app](https://app.viam.com), create a machine. If a setup wizard opens, close it; don't start the simulation yet.
 2. On the machine's CONFIGURE tab, switch to JSON mode, replace the contents with [`machine-configs/isaac.json`](machine-configs/isaac.json), and click Save.
 3. In the "Set up your machine" banner, click Simulate, read the notes about usage, and click Start simulation. Most simulations are ready in a few minutes; when GPUs are busy it can take 10 to 20.
-4. Open the LOGS tab and wait for Isaac Sim to boot. `Waiting for resource to complete (re)configuration` warnings for `sim-world` are normal while it does. The scene is ready when the `scene-cam` card on the CONTROL tab shows the arm, two white walls and a bouncing orange ball, on a basketball court. The first boot can take several minutes; later restarts take about 90 seconds.
+4. Open the LOGS tab and wait for Isaac Sim to boot. `Waiting for resource to complete (re)configuration` warnings for `sim-world` are normal while it does. The scene is ready when the `broadcast-cam` card on the CONTROL tab shows the court, the basket and the figure standing at centre court with the ball. The first boot can take several minutes; later restarts take about two minutes.
 
 The config loads the ball and the court from this repository by URL, so the machine needs no files from you.
 
@@ -22,129 +22,159 @@ Stop the simulation from the machine's page when you're done. It also stops by i
 
 ## Run the task
 
-Send these to the `simjam-test` service: on the CONFIGURE or CONTROL tab, open its card and use the DoCommand box. Watch `scene-cam` and `wrist-cam` while it runs.
+Send these to the `simjam-test` service: on the CONFIGURE or CONTROL tab, open its card and use the DoCommand box. Watch `broadcast-cam` while it runs; it shows the whole play from the side.
 
 | Command | Returns |
 | --- | --- |
 | `{"command": "reset"}` | `{"reset": true}` |
 | `{"command": "run"}` | `{"passed": true or false, "summary": "...", "metrics": {...}}` |
 | `{"command": "status"}` | The last `run` result |
-| `{"command": "detect"}` | Where the ball is in the wrist camera image right now. Moves nothing. |
+| `{"command": "fast_break"}` | Runs the play alone, with no cameras following and no score |
+| `{"command": "detect"}` | Where the ball is in the court-level camera's image right now. Moves nothing. |
 
-`reset` sends the arm to its home pose and the ball back to its start, launched the same way every time. Send it before each `run`.
+`reset` puts the figure and the ball back at centre court and sends every arm home. Nothing moves until `run`. Send it before each `run`.
 
-`run` takes about 7 seconds and does this:
+`run` takes 10 to 15 seconds and does this:
 
-1. **Lock on.** The arm follows the ball until it has been in the central region of the wrist image for 3 checks in a row. It has 3 seconds of simulator time to do so.
-2. **Score.** For the next 5 seconds of simulator time it keeps following. About 7 times a second it asks the simulator where the ball really is, and works out whether that point lands in the central 80% of the wrist image.
-3. **Decide.** It passes if the ball was in that region for at least 90% of the checks and was never outside it for more than 0.5 seconds in a row.
+1. **Launch.** The figure starts running toward the basket at 3 m/s with the ball by his hand.
+2. **Lock on.** Both cameras look for the ball and turn toward it. Scoring starts once the active camera has had the ball in the central 80% of its image for 3 checks in a row. It has 8 seconds of simulator time to do so.
+3. **Follow the play.** He stops 1.3 m short of the hoop, jumps 0.9 m, and the ball leaves his hand at the top, goes up over the rim, down through it, and drops to the floor. About twice a second the run asks the simulator where the ball really is and works out whether that point is in the central 80% of the active camera's image.
+4. **Switch.** When the active camera has not seen the ball for 0.4 seconds, the active camera becomes the other one if it sees the ball. In practice the court-level camera loses the ball as it goes up to the rim and the tower camera takes over.
+5. **Decide.** It passes if the ball was in the region for at least 70% of the checks, was never outside it for more than 1.2 seconds in a row, and he scored.
 
-A passing result from our machine, on version `0.0.1`:
+A passing result from our machine, on version `0.0.5`:
 
 ```json
 {
   "passed": true,
-  "summary": "tracked ball for 5.0 s: 97% in frame, longest gap 0.0 s",
+  "summary": "tracked ball for 6.1 s: 96% in frame, longest gap 0.4 s, 1 camera switch(es), ended on sky-cam",
   "metrics": {
-    "in_frame_pct": 97.2,
-    "longest_gap_s": 0,
-    "mean_pixel_error": 120.4,
-    "samples": 36,
+    "in_frame_pct": 95.7,
+    "longest_gap_s": 0.4,
+    "mean_pixel_error": 61.6,
+    "samples": 23,
     "acquire_s": 0.8,
-    "loop_hz": 7.1,
-    "run_time_s": 6.25
+    "loop_hz": 2.4,
+    "cameras": ["wrist-cam", "sky-cam"],
+    "active_camera": "sky-cam",
+    "switches": 1,
+    "switch_times_s": [5],
+    "time_on_camera_s": {"wrist-cam": 4.73, "sky-cam": 1.93},
+    "longest_unseen_s": 0,
+    "fast_break_scored": true,
+    "fast_break_time_s": 9.6,
+    "run_time_s": 12.25
   }
 }
 ```
 
 | Metric | Meaning |
 | --- | --- |
-| `in_frame_pct` | Share of checks with the ball in the central region |
+| `in_frame_pct` | Share of checks with the ball in the central region of the active camera's image |
 | `longest_gap_s` | Longest stretch outside the region, in simulator seconds |
-| `mean_pixel_error` | Average distance of the ball from the image centre, in pixels (the image is 640x480) |
-| `samples` | Number of checks in the 5 seconds. Fewer than 25 fails. |
+| `mean_pixel_error` | Average distance of the ball from the image centre, in pixels |
+| `samples` | Number of checks while scoring |
 | `acquire_s` | Simulator seconds it took to lock on |
-| `loop_hz` | Control loop rate |
+| `loop_hz` | Control loop rate. Below 1.5 fails as too slow to judge. |
+| `active_camera`, `switches`, `switch_times_s`, `time_on_camera_s` | Which camera the run ended on, how often and when it changed, and how long each was active |
+| `fast_break_scored`, `fast_break_time_s` | Whether the ball went through the rim, and how long the play took in wall-clock seconds |
 | `run_time_s` | Wall-clock time of the whole run |
+
+The simulator runs at about 0.6 times real time with this scene, so 6 simulator seconds take about 10 on the clock.
 
 ### See it fail
 
-The ball's path is wider than the camera's view, so an arm that doesn't move loses it. In the `simjam-test` service's attributes, add `"track": false`, save, then send `reset` and `run`. The arm stays at home and the run fails with a summary such as `lost the ball: 62% in frame (need 90%)`. Remove the attribute to track again.
+In the `simjam-test` service's attributes, add `"track": false`, save, then send `reset` and `run`. The arms stay at their home poses, the ball leaves the court-level camera's view when it goes up to the rim, and the run fails with a summary such as `lost the ball: 68% in frame (need 70%)`. Remove the attribute to track again.
+
+`"switch": false` keeps the first camera active for the whole run. That failed one time in two on our machine (73% and 77% in frame).
 
 The other ways a run fails, each with its own summary:
 
 | Summary starts with | Cause |
 | --- | --- |
-| `never found the ball within 3.0 s` | The camera never saw anything ball-coloured |
-| `saw the ball but could not lock on within 3.0 s` | It was seen but never held in the central region |
-| `lost the ball: N% in frame` | Under 90% of checks were in the region |
-| `lost the ball for N s in a row` | One gap was longer than 0.5 s |
+| `no camera found the ball within 8.0 s` | No camera saw anything ball-coloured |
+| `saw the ball but could not lock on within 8.0 s` | It was seen but never held in the central region |
+| `lost the ball: N% in frame` | Under 70% of checks were in the region |
+| `lost the ball for N s in a row` | One gap was longer than 1.2 s |
 | `not enough samples` | The loop ran too slowly to judge |
+| `the cameras kept the ball in frame, but the fast break did not finish` | The figure never reached the basket, for example because the scene was changed |
 | `run_task raised ...` | An error, for example a component that isn't ready |
 
 ### Service attributes
 
-All are optional.
+These are the ones the config sets. All have defaults.
 
-| Attribute | Default | Meaning |
+| Attribute | In the config | Meaning |
 | --- | --- | --- |
 | `world` | `sim-world` | The Isaac world component |
-| `arm` | `pick-arm` | The arm |
-| `camera` | `wrist-cam` | The wrist camera |
-| `ball` | `ball` | The ball prop's name in the world |
-| `track` | `true` | `false` leaves the arm still |
-| `region_fraction` | `0.8` | Central share of the image that counts as in frame |
-| `min_fraction` | `0.9` | Share of checks that must be in it |
-| `max_gap_s` | `0.5` | Longest allowed stretch outside it |
-| `window_s` | `5.0` | Scored simulator seconds |
-| `acquire_s` | `3.0` | Simulator seconds allowed to lock on |
+| `cameras` | `wrist-cam` on `pick-arm`, `sky-cam` on `sky-arm` | The cameras that take part. Each entry names a camera, its arm, and `base_m`: where that arm's base stands in the world, in metres. |
+| `play` | `fast_break` | Launch the fast break at the start of `run` |
+| `track` | not set (`true`) | `false` leaves the arms still |
+| `switch` | not set (`true`) | `false` keeps the first active camera |
+| `lose_after_s` | `0.4` | Simulator seconds without the ball before the active camera changes |
+| `min_fraction` | `0.7` | Share of checks that must be in the region |
+| `max_gap_s` | `1.2` | Longest allowed stretch outside it |
+| `acquire_s` | `8` | Simulator seconds allowed to lock on |
+| `window_s` | `6` | Shortest scored stretch; scoring also runs until the play ends |
+| `min_loop_hz` | `1.5` | Slowest loop that still counts |
+| `arm`, `camera` | `pick-arm`, `wrist-cam` | Used by `detect`, and by the single-arm task when `cameras` is not set |
 
 ### Cameras
 
-The scene is a regulation NBA court with a regulation-size ball. The tracking arm stands behind the baseline like a baseline camera, the ball bounces in the paint in front of it, and the basket is overhead. Four more UR5e arms stand around the court, off the playing area, each carrying a wrist camera. Only `wrist-cam` is used by the task; the rest are for watching and for your own vision work.
+| Camera | On | Part of `run`? | What it shows |
+| --- | --- | --- | --- |
+| `wrist-cam` | `pick-arm`, behind the baseline at court level | Yes | Looking up the court. It sees him coming the whole way. |
+| `sky-cam` | `sky-arm`, on a 4 m tower behind the baseline | Yes | Looking down on the basket. It takes over for the shot. |
+| `broadcast-cam` | `broadcast-arm`, on a 4.5 m tower at the sideline | No | The whole play from the side. Use this one to watch and for video. |
+| `baseline-cam-left`, `baseline-cam-right` | arms on 1 m stands either side of `pick-arm` | No | The paint from each side |
+| `scene-cam` | nothing: a fixed camera | No | From behind `pick-arm` |
 
-| Camera | On | What it shows |
-| --- | --- | --- |
-| `wrist-cam` | `pick-arm` | The tracking arm's view. This is the one the task uses. |
-| `scene-cam` | nothing: a fixed camera | From behind the tracking arm, over its shoulder |
-| `sky-cam` | `sky-arm`, on a 4 m tower behind the baseline | Looking down on the ball's lane. Nothing ever hides the ball from it. |
-| `broadcast-cam` | `broadcast-arm`, on a 4.5 m tower at the sideline | The whole scene from the side: arms, ball, figure and basket. Use this one for video. A wall hides the ball for part of each sweep. |
-| `baseline-cam-left`, `baseline-cam-right` | `baseline-arm-left`, `baseline-arm-right`, on 1 m stands either side of the tracking arm | Looking down into the lane from each side. Between them they see all of the ball's path. |
+Only two cameras take part because each one read per loop slows the loop: with two it runs at about 2.3 Hz, with all five under 1 Hz. To add one, add an entry to `cameras` with its arm's `base_m`.
 
-The added cameras are colour only (no depth), and a camera that nobody has read for 2 seconds stops rendering (`camera_idle_sec` on `sim-world`). Together that keeps them from slowing the task: with all six streams open the simulator runs at about 0.4x real time and `run` still passes, because it is scored in simulator time.
+A camera that nobody has read for 2 seconds stops rendering (`camera_idle_sec` on `sim-world`), so the cameras you aren't watching cost nothing.
 
 ## What can go wrong
 
-- **`run` returns `run_task raised ...` right after starting the simulation.** Isaac Sim is still booting. Wait until `scene-cam` shows the scene, then `reset` and `run`.
-- **`Component "sim-world" not found`, or cameras show nothing.** The Isaac module is restarting. It does that after any change to `sim-world`'s attributes, and it takes about 90 seconds.
-- **You changed the ball or walls and nothing happened.** On the pinned Isaac module version (`0.0.7-rc6`), changes to `sim-world` apply only after restarting the module: `viam module restart --part-id <part-id> --id viam-labs:isaac-sim`.
+- **`run` returns `run_task raised ...` right after starting the simulation.** Isaac Sim is still booting. Wait until `broadcast-cam` shows the scene, then `reset` and `run`.
+- **`Component "sim-world" not found`, or cameras show nothing.** The Isaac module is restarting. It does that after any change to `sim-world`'s attributes, and it takes about two minutes with this scene.
+- **You changed a prop and nothing happened.** On the pinned Isaac module version (`0.0.7-rc6`), changes to `sim-world` apply only after restarting the module: `viam module restart --part-id <part-id> --id viam-labs:isaac-sim`.
+- **The figure is not at centre court, or is gone.** Send `reset`. A world reset by itself (the `sim-world` card's own `reset`) launches him: he and the ball glide down the court and keep going. The service's `reset` pins them in place.
 - **A config save in the middle of a run.** Saving resets the scene and the run fails. Send `reset` and `run` again.
 - **The machine went offline.** The simulation stopped after 60 idle minutes. Restart it from the machine's page.
-- **`never found the ball`.** Check `wrist-cam`: if the ball isn't bouncing, send `reset`. If the ball's colour or the lighting was changed, `{"command": "detect"}` shows whether the detector still sees it.
-- **Passes sometimes, fails sometimes.** The margin is a few checks. A slow simulator lowers the loop rate; `loop_hz` below about 5 is the sign.
+- **Passes most of the time, not every time.** The cameras get about two looks a second, and the shot is the hard part. On version `0.0.4`, with a faster shot, it passed 5 times in 6; on `0.0.5` it has passed every time so far.
+- **Watching many cameras at once slows everything.** Each open camera stream is rendered. If `loop_hz` drops below 1.5 the run fails as `not enough samples`; close the streams you don't need.
 
 ## How it works
 
 | File | What it does |
 | --- | --- |
-| [`src/models/simjam_test.py`](src/models/simjam_test.py) | The service: `reset`, `run_task`, and the commands above |
+| [`src/models/simjam_test.py`](src/models/simjam_test.py) | The service: `reset`, `run`, and the commands above |
+| [`src/models/multirun.py`](src/models/multirun.py) | The run: launch the play, step every camera, pick the active one, score it |
+| [`src/models/brunson.py`](src/models/brunson.py) | The play (`FastBreak`): wait for him to reach the take-off point, then the jump, the shot and the ball's fall |
+| [`src/models/multicam.py`](src/models/multicam.py) | One tracker per camera arm, stepped together |
+| [`src/models/director.py`](src/models/director.py) | Chooses the active camera and decides when to switch |
 | [`src/models/detect.py`](src/models/detect.py) | Finds the ball in a camera image by colour |
-| [`src/models/track.py`](src/models/track.py) | Turns ball sightings into joint targets. The arm acts as a pan-tilt head: the base joint pans, a wrist joint tilts. |
-| [`src/models/camera_pose.py`](src/models/camera_pose.py) | Converts the ball's true position into the camera's frame, for scoring |
+| [`src/models/track.py`](src/models/track.py) | Turns ball sightings into joint targets. Each arm acts as a pan-tilt head: the base joint pans, a wrist joint tilts. |
+| [`src/models/camera_pose.py`](src/models/camera_pose.py) | Converts the ball's true position into a camera's frame, for scoring |
 | [`src/models/scoring.py`](src/models/scoring.py) | Pass or fail and the metrics, from the list of checks |
 
-To build on it: change what is tracked by swapping the detector, change how it is tracked in `track.py`, or change the pass rule with the service attributes. [`AGENTS.md`](AGENTS.md) has the scene's measurements and what we learned about the Isaac module.
+**How the figure runs.** Moving a prop takes one command per simulator loop, about 0.12 seconds each here, so a figure made of six cubes could be updated only twice a second. Instead the figure is one rigid body with no gravity and no colliders, and both it and the ball are authored with a launch velocity of 3 m/s toward the basket. Physics carries them down the court with no commands at all. A world reset restores that velocity, which is how `run` starts the play; `reset` then pins them in place with `park_props`. Only the stop, the jump, the shot and the ball's fall are scripted, in about 20 commands.
+
+To build on it: change the play in `brunson.py`, add cameras in the `cameras` attribute, change how a camera follows in `track.py`, or swap the detector to follow something else. [`AGENTS.md`](AGENTS.md) has the scene's measurements and what we learned about the Isaac module.
+
+An earlier version of this entry had the ball bouncing between two walls and a single arm tracking it. That code, its ball and its scene are still here, unused: [`assets/ball.usda`](assets/ball.usda), [`machine-configs/isaac-bounce.json`](machine-configs/isaac-bounce.json), and the single-arm task that runs when the service has no `cameras` attribute.
 
 ## Assets
 
-| Asset | Source | License |
-| --- | --- | --- |
-| [`assets/ball.usda`](assets/ball.usda) | Written by hand for this entry: a sphere the size and weight of a regulation basketball (radius 0.119 m, 0.62 kg) with a physics material (restitution 1.0, no friction) and a sideways launch velocity | Apache-2.0, with this repository |
-| UR5e arm | Bundled with the `viam-labs:isaac-sim` module | See that module |
-| [`assets/court.usda`](assets/court.usda) | Generated by [`scripts/make_court.py`](scripts/make_court.py) from the NBA's regulation dimensions: floor markings, two baskets and their supports. Scenery only: no colliders, so the ball bounces on the ground plane as before. | Apache-2.0, with this repository |
-| Walls, figure, camera stands and towers | Cube props defined in the machine config | |
+All written by hand or generated by a script in this repository; Apache-2.0, with the repository. The machine config loads each by URL, pinned to a commit, so there is nothing to download.
 
-The machine config loads `ball.usda` and `court.usda` from this repository by URL, each pinned to a commit, so there is nothing to download. To change the court, edit the dimensions or colours in `scripts/make_court.py`, run it, commit, and point the `court` prop's `usd_path` at the new commit. Keep its colours away from orange: the ball is found by colour.
+| Asset | What it is |
+| --- | --- |
+| [`assets/brunson.usda`](assets/brunson.usda) | The figure: six boxes in one rigid body, 1.88 m tall, with the launch velocity |
+| [`assets/fastbreak_ball.usda`](assets/fastbreak_ball.usda) | A regulation basketball (radius 0.119 m) with no gravity and the same launch velocity |
+| [`assets/court.usda`](assets/court.usda) | The court, baskets and backboards, generated by [`scripts/make_court.py`](scripts/make_court.py) |
+| UR5e arms | Bundled with the `viam-labs:isaac-sim` module |
+| Stands and towers | Cube props defined in the machine config |
 
 ## Develop
 
@@ -153,7 +183,8 @@ The machine config loads `ball.usda` and `court.usda` from this repository by UR
 | Set up | `./setup.sh`, then `venv/bin/pip install -r requirements-dev.txt` |
 | Run the tests | `venv/bin/python -m pytest` |
 | Regenerate the court | `venv/bin/python scripts/make_court.py` |
-| Try the task from a laptop | `venv/bin/python scripts/track_live.py` (see the script for the environment variables it needs) |
+| Try the play alone from a laptop | `venv/bin/python scripts/fastbreak_live.py` (see the script for the environment variables it needs) |
+| Try the whole run from a laptop | `venv/bin/python scripts/multi_live.py` |
 | Hot reload onto one machine | `viam module reload --part-id <part id>` |
 | Publish a version | `viam module build start --version <version> --from-source --wait` |
 | Update registry metadata | `viam module update` |
