@@ -630,7 +630,13 @@ def test_an_added_camera_is_mounted_like_wrist_cam(name, arm):
     size = (ours.pop("width"), ours.pop("height"))
     assert size in ((640, 480), (1280, 720))
     theirs.pop("width"), theirs.pop("height")
-    assert ours == theirs   # depth on, so detect.read_rgb_image works on it
+    # No depth, unlike wrist-cam. Measured on the machine: streaming one added
+    # camera with depth during a run halved the judged loop's rate (to 3 to 4 Hz)
+    # and the run could fail for too few samples. Colour only costs what
+    # scene-cam costs.
+    assert "depth" not in ours
+    theirs.pop("depth")
+    assert ours == theirs
 
 
 @pytest.mark.parametrize("name", ["baseline-cam-left", "baseline-cam-right"])
