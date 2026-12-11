@@ -29,6 +29,18 @@ We are building a robot simulation in which **an arm with a wrist camera tracks 
 
 The thresholds are starting values. Keep them as named constants or service attributes.
 
+### The multi-camera run (#26 to #29)
+
+Opt-in: it replaces the task above only when the `simjam-test` service has a `cameras` attribute. Without it, `run` is the single-arm task exactly as released.
+
+- **Every listed camera tracks.** Each camera's arm turns to follow the ball from its own image (`src/models/multicam.py`), all in one concurrent loop.
+- **One camera is active.** When the active camera has not seen the ball for more than 2 s of simulator time, the active camera becomes one that sees it now, the largest ball first; `last_resort` cameras are only taken when no other sees it (`src/models/director.py`).
+- **Scoring** is against the active camera: the ball's true position projected into its image, central 80%.
+- **Pass:** in the region for at least 75% of checks and never out of it for more than 3 s in a row, over at least 12 s. With `layup` on (the default) the figure's layup starts at lock-on and the run is scored until it ends, 40 s at most.
+- **It can fail:** `"switch": false` keeps the first camera for the whole run; `"track": false` holds the arms still.
+- **Extra metrics:** `active_camera`, `switches`, `switch_times_s`, `time_on_camera_s`, `longest_unseen_s`, `layup_grabbed`, `layup_scored`.
+- The orchestration is `src/models/multirun.py`; it has no Viam imports and is tested with fakes in `tests/test_multirun.py`.
+
 ### DoCommand contract (set by the event; do not change it)
 
 Judges send these to the `simjam-test` service:
