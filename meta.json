@@ -3,14 +3,14 @@
   "module_id": "hackathons:sim-lab-green",
   "visibility": "public",
   "url": "https://github.com/ryanlin/simjam-module-template",
-  "description": "TODO: one sentence on what your simulation does.",
+  "description": "A UR5e arm in Isaac Sim keeps a bouncing ball in its wrist camera's view; reset, run and status DoCommands test it.",
   "markdown_link": "README.md",
   "models": [
     {
       "api": "rdk:service:generic",
       "model": "hackathons:sim-lab-green:simjam-test",
       "markdown_link": "README.md",
-      "short_description": "Resets the scene and runs the task once."
+      "short_description": "Resets the scene, tracks the bouncing ball with the wrist camera once, and reports pass or fail."
     }
   ],
   "entrypoint": "dist/main",
