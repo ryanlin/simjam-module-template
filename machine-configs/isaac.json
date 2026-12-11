@@ -36,6 +36,17 @@
             "world_state": false
           },
           {
+            "name": "stadium",
+            "type": "usd",
+            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/d392361e35607bc89cbfea721b9b3c08a66dea07/assets/stadium.usda",
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "world_state": false
+          },
+          {
             "name": "ball",
             "type": "usd",
             "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/9327727c4c04a785060c007158ad078553064b5b/assets/fastbreak_ball.usda",
