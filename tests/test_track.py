@@ -38,9 +38,17 @@ def test_ball_left_of_centre_increases_pan_and_ball_right_decreases_it():
     assert tracker().step(pixel_for(-10), HOME, 0.0)[PAN_JOINT] < HOME[PAN_JOINT]
 
 
-def test_first_sighting_aims_straight_at_the_ball():
-    target = tracker().step(pixel_for(10), HOME, 0.0)
-    assert target[PAN_JOINT] == pytest.approx(HOME[PAN_JOINT] + 10)
+def test_first_sighting_aims_straight_at_a_nearby_ball():
+    target = tracker().step(pixel_for(5), HOME, 0.0)
+    assert target[PAN_JOINT] == pytest.approx(HOME[PAN_JOINT] + 5)
+
+
+def test_pan_target_moves_no_faster_than_the_slew_limit():
+    t = tracker()
+    first = t.step(pixel_for(30), HOME, 0.0)[PAN_JOINT]
+    second = t.step(pixel_for(30), HOME, 0.1)[PAN_JOINT]
+    assert first < HOME[PAN_JOINT] + 30          # didn't jump the whole way
+    assert 0 < second - first <= track.SLEW_DEG_S * 0.1 + 1e-9
 
 
 def test_ball_below_centre_tilts_down_gently():

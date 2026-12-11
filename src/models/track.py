@@ -28,7 +28,8 @@ LEAD_S = 0.25           # how far ahead of the ball's sideways motion to aim
 IMAGE_AGE_S = 0.1       # how old a camera image is by the time we have it
 ANGLE_TRUST = 0.6       # share of each sighting's surprise applied to the ball's estimated angle
 RATE_TRUST = 0.35       # ... and to its estimated turning rate
-JUMP_DEG = 12.0         # a sighting this far from the prediction means the ball changed course
+JUMP_DEG = 20.0         # a sighting this far from the prediction means the ball changed course
+SLEW_DEG_S = 60.0       # fastest the pan target may move; the ball itself needs about 35
 MAX_RATE_DEG_S = 90.0   # the ball's rate estimate is kept within this
 COAST_S = 0.6           # after losing the ball, keep following the prediction this long
 RETURN_STEP_DEG = 12.0  # then step back toward home this much per call, to find it again
@@ -73,6 +74,7 @@ class Tracker:
         self._time: Optional[float] = None    # when the estimate was last advanced
         self._last_seen: Optional[float] = None
         self._last_pan: Optional[Tuple[float, float]] = None  # (time, pan joint) at the previous call
+        self._command: Optional[Tuple[float, float]] = None   # (time, pan target) last returned
 
     @property
     def rate_deg_s(self) -> float:
@@ -128,7 +130,15 @@ class Tracker:
             target[PAN_JOINT] = _approach(pan, self.home[PAN_JOINT], RETURN_STEP_DEG)
             target[TILT_JOINT] = _approach(tilt, self.home[TILT_JOINT], RETURN_STEP_DEG)
 
+        # Move the pan target smoothly. A target that jumps makes the arm swing fast, and a
+        # fast-swinging arm blurs where each (slightly old) image was taken from, which
+        # makes the next estimate jump too.
+        if self._command is not None and now_s > self._command[0]:
+            target[PAN_JOINT] = _approach(self._command[1], target[PAN_JOINT], SLEW_DEG_S * (now_s - self._command[0]))
+        elif self._command is None:
+            target[PAN_JOINT] = _approach(pan, target[PAN_JOINT], SLEW_DEG_S * 0.15)
         target[PAN_JOINT] = _clamp(target[PAN_JOINT], self.home[PAN_JOINT], PAN_RANGE_DEG)
+        self._command = (now_s, target[PAN_JOINT])
         target[TILT_JOINT] = _clamp(target[TILT_JOINT], self.home[TILT_JOINT], TILT_RANGE_DEG)
         return target
 
