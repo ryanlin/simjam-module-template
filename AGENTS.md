@@ -36,7 +36,7 @@ Opt-in: it replaces the task above only when the `simjam-test` service has a `ca
 - **Every listed camera tracks.** Each camera's arm turns to follow the ball from its own image (`src/models/multicam.py`), all in one concurrent loop.
 - **One camera is active.** When the active camera has not seen the ball for more than 2 s of simulator time, the active camera becomes one that sees it now, the largest ball first; `last_resort` cameras are only taken when no other sees it (`src/models/director.py`).
 - **Scoring** is against the active camera: the ball's true position projected into its image, central 80%.
-- **Pass:** in the region for at least 75% of checks and never out of it for more than 3 s in a row, over at least 12 s. With `layup` on (the default) the figure's layup starts at lock-on and the run is scored until it ends, 40 s at most.
+- **Pass:** in the region for at least 75% of checks and never out of it for more than 3 s in a row, over at least 12 s. With `"layup": true` the figure's layup starts at lock-on and the run is scored until it ends, 40 s at most; it is off by default.
 - **It can fail:** `"switch": false` keeps the first camera for the whole run; `"track": false` holds the arms still.
 - **Extra metrics:** `active_camera`, `switches`, `switch_times_s`, `time_on_camera_s`, `longest_unseen_s`, `layup_grabbed`, `layup_scored`.
 - The orchestration is `src/models/multirun.py`; it has no Viam imports and is tested with fakes in `tests/test_multirun.py`.

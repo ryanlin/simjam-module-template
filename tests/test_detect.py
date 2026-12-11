@@ -248,3 +248,37 @@ def test_read_rgb_image_times_out():
 def test_read_rgb_image_rejects_a_bad_timeout(timeout):
     with pytest.raises(ValueError):
         asyncio.run(read_rgb_image(FakeCamera([]), timeout=timeout))
+
+
+class ColourOnlyCamera:
+    """Like the cameras added in #38: one image, and nothing when asked for "color" by name."""
+
+    def __init__(self, images):
+        self.images, self.calls = images, []
+
+    async def get_images(self, *, filter_source_names=None, **kwargs):
+        self.calls.append(filter_source_names)
+        if filter_source_names:
+            return [image for image in self.images if image.name in filter_source_names], None
+        return self.images, None
+
+
+def test_read_rgb_image_reads_a_colour_only_camera_with_an_unnamed_source():
+    picture = scene((320, 240, 27, DEFAULT_BALL_COLOR))
+    camera = ColourOnlyCamera([named_image("", picture)])
+    rgb = asyncio.run(read_rgb_image(camera))
+    assert np.array_equal(rgb, picture)
+    assert camera.calls == [["color"], None]
+
+
+def test_read_rgb_image_asks_a_colour_only_camera_once_after_the_first_time():
+    camera = ColourOnlyCamera([named_image("rgb", scene())])
+    asyncio.run(read_rgb_image(camera))
+    asyncio.run(read_rgb_image(camera))
+    assert camera.calls == [["color"], None, None]
+
+
+def test_read_rgb_image_never_takes_a_depth_map_for_the_picture():
+    camera = ColourOnlyCamera([named_image("depth", np.zeros((HEIGHT, WIDTH, 3), np.uint8))])
+    with pytest.raises(ValueError):
+        asyncio.run(read_rgb_image(camera))

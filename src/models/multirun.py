@@ -60,7 +60,7 @@ class Params:
     ball: str = "ball"
     track: bool = True
     switch: bool = True
-    layup: bool = True
+    layup: bool = False
     hoop: Optional[Sequence[float]] = None
     lose_after_s: float = LOSE_AFTER_S
     region_fraction: float = scoring.REGION_FRACTION

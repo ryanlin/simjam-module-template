@@ -43,7 +43,7 @@ ball for `lose_after_s`. The check is made against the active camera.
     switch        false keeps the first active camera for the whole run (default true)
     lose_after_s  seconds without the ball before the active camera changes (default 2.0)
     layup         true starts the Brunson layup once the cameras lock on, and
-                  scores until it ends (default true)
+                  scores until it ends (default false)
     hoop          [x, y, z] of the rim centre in metres, for the layup (default: models/brunson.py)
     max_window_s  longest scored stretch, whatever the layup does (default 40.0)
     min_loop_hz   fewer checks per second than this fails the run (default 3.0)
@@ -170,7 +170,7 @@ class SimJamTest(Generic, EasyResource):
             ball=self.ball,
             track=self.track_enabled,
             switch=bool(attrs.get("switch", True)),
-            layup=bool(attrs.get("layup", True)),
+            layup=bool(attrs.get("layup", False)),
             hoop=[float(x) for x in attrs["hoop"]] if "hoop" in attrs else None,
             lose_after_s=float(attrs.get("lose_after_s", multirun.LOSE_AFTER_S)),
             region_fraction=self.region_fraction,
