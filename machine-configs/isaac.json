@@ -36,6 +36,17 @@
             "world_state": false
           },
           {
+            "name": "stadium",
+            "type": "usd",
+            "usd_path": "https://raw.githubusercontent.com/ryanlin/simjam-module-template/f336e8ef8dd623fd9e420379acfce1f280d99e31/assets/stadium.usda",
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "world_state": false
+          },
+          {
             "position": [
               1.5,
               -0.9,
