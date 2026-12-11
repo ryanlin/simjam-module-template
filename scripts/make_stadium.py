@@ -13,8 +13,12 @@ The stands start beyond the court's apron, the camera stands and towers and
 every arm's reach; tests/test_stadium.py checks that against the machine config.
 
 Colours keep away from the ball detector (src/models/detect.py), which takes
-any saturated pixel within 25 degrees of orange: jerseys are Knicks blue,
-white, grey and black, and skin tones are kept unsaturated.
+any saturated pixel within 25 degrees of orange (hue about 14 to 64 degrees).
+The stands are Knicks royal blue and orange: seats in alternating rows on
+black steps. The orange is a red-orange, about 5 degrees on screen, so the
+detector never takes it for the ball; true Knicks orange (#F58426, 26
+degrees) would pull every tracking camera off the ball. Fans wear Knicks blue,
+white, silver and black, and skin tones are kept unsaturated.
 
 Everything of one colour is merged into one mesh, so the file has a handful of
 meshes however many fans there are. A fixed seed picks who sits where, so the
@@ -63,13 +67,16 @@ ARM = (0.48, 0.56, 0.50)         # from, to, length above the shoulders
 ARM_OFFSET = 0.21                # from the fan's centre line
 ARM_HALF_WIDTH = 0.04
 
-# name -> diffuse RGB, 0..1. Matte, so nothing mirrors the orange ball.
+# name -> diffuse RGB, linear 0..1. Matte, so nothing mirrors the orange ball.
+# Knicks blue is #006BB6 and silver #BEC0C2 on screen; these are their linear values.
+# Knicks orange is left out on purpose: the detector would see it as the ball.
 MATERIALS: Dict[str, Tuple[float, float, float]] = {
-    "concrete": (0.33, 0.34, 0.36),
-    "seat": (0.03, 0.20, 0.50),
-    "jersey_blue": (0.00, 0.32, 0.65),
+    "concrete": (0.03, 0.03, 0.035),       # black steps
+    "seat": (0.00, 0.147, 0.468),          # Knicks royal blue, #006BB6 on screen
+    "seat_orange": (0.807, 0.016, 0.006),  # red-orange, #E82212 on screen (hue 5 deg)
+    "jersey_blue": (0.00, 0.147, 0.468),
     "jersey_white": (0.92, 0.92, 0.92),
-    "jersey_grey": (0.45, 0.47, 0.50),
+    "jersey_grey": (0.515, 0.527, 0.539),
     "jersey_black": (0.08, 0.08, 0.10),
     "skin_light": (0.72, 0.64, 0.58),
     "skin_medium": (0.55, 0.47, 0.42),
@@ -151,10 +158,11 @@ def boxes() -> List[Box]:
             tread = (row + 1) * ROW_RISE
             # The step itself, solid to the ground, the full length of the stand.
             out.append(stand.box("concrete", "concrete", (u0, u0 + ROW_DEPTH), (first, last), (0.0, tread)))
+            seat = "seat" if row % 2 == 0 else "seat_orange"  # alternating Knicks rows
             for start, seats in layout:
                 end = start + len(seats) * SEAT_PITCH
-                out.append(stand.box("bench", "seat", (u0 + BENCH[0], u0 + BENCH[1]), (start, end), (tread, tread + BENCH[2])))
-                out.append(stand.box("back", "seat", (u0 + BACK[0], u0 + BACK[1]), (start, end), (tread, tread + BACK[2])))
+                out.append(stand.box("bench", seat, (u0 + BENCH[0], u0 + BENCH[1]), (start, end), (tread, tread + BENCH[2])))
+                out.append(stand.box("back", seat, (u0 + BACK[0], u0 + BACK[1]), (start, end), (tread, tread + BACK[2])))
                 for v in seats:
                     if rng.random() >= OCCUPANCY:
                         continue
