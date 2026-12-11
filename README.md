@@ -1,9 +1,9 @@
 # Fast break: robot camera arms follow the ball to the basket
 
-On a regulation basketball court in Isaac Sim, a blocky Jalen Brunson takes the ball from centre court, runs to the basket, jumps and puts it through the rim. Four UR5e arms carry cameras: one at court level behind the baseline, one on a tower above it, and one on a stand at each sideline, in front of the crowd. Each finds the ball in its own image and turns to follow it, and the "active" camera changes when the one in use loses the ball. A run passes when the active camera kept the ball in the central part of its image through the play and he scored. The check uses the simulator's true ball position, so the cameras cannot mark their own work.
+On a regulation basketball court in Isaac Sim, a blocky Jalen Brunson dribbles the ball from centre court to the basket, gathers it, jumps and puts it through the rim. Four UR5e arms carry cameras: one at court level behind the baseline, one on a tower above it, and one on a stand at each sideline, in front of the crowd. Each finds the ball in its own image and turns to follow it, and the "active" camera changes when the one in use loses the ball. A run passes when the active camera kept the ball in the central part of its image through the play and he scored. The check uses the simulator's true ball position, so the cameras cannot mark their own work.
 
 - Simulator: Isaac Sim in the cloud
-- Module: `hackathons:sim-lab-green` (version `0.0.6`)
+- Module: `hackathons:sim-lab-green` (version `0.0.6`; the dribble is on `main` and goes out with the next release, until then he carries the ball)
 - Team: Team Green ([@ryanlin](https://github.com/ryanlin), [@krizhan](https://github.com/krizhan), [@RaufBairamov97](https://github.com/RaufBairamov97))
 - Video: none yet
 
@@ -158,7 +158,7 @@ A camera that nobody has read for 2 seconds stops rendering (`camera_idle_sec` o
 | [`src/models/camera_pose.py`](src/models/camera_pose.py) | Converts the ball's true position into a camera's frame, for scoring |
 | [`src/models/scoring.py`](src/models/scoring.py) | Pass or fail and the metrics, from the list of checks |
 
-**How the figure runs.** Moving a prop takes one command per simulator loop, about 0.12 seconds each here, so a figure made of six cubes could be updated only twice a second. Instead the figure is one rigid body with no gravity and no colliders, and both it and the ball are authored with a launch velocity of 3 m/s toward the basket. Physics carries them down the court with no commands at all. A world reset restores that velocity, which is how `run` starts the play; `reset` then pins them in place with `park_props`. Only the stop, the jump, the shot and the ball's fall are scripted, in about 20 commands.
+**How the figure runs.** Moving a prop takes one command per simulator loop, about 0.12 seconds each here, so a figure made of six cubes could be updated only twice a second. Instead the figure is one rigid body with no gravity and no colliders, and both it and the ball are authored with a launch velocity of 3 m/s toward the basket. The launch starts through physics; the run then takes over both props on one simulator-time animation timeline, with a bounce every 1.2 seconds. Moving both prevents the ball trailing a gliding figure during network calls. A world reset restores that velocity, which is how `run` starts the play; `reset` then pins them in place with `park_props`. At take-off he stops, raises the ball into his hand in three updates, then jumps and shoots. The ball's fall is scripted too. Each running update places the one-piece figure and ball together.
 
 To build on it: change the play in `brunson.py`, add cameras in the `cameras` attribute, change how a camera follows in `track.py`, or swap the detector to follow something else. [`AGENTS.md`](AGENTS.md) has the scene's measurements and what we learned about the Isaac module.
 

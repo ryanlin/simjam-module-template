@@ -35,6 +35,7 @@ imports, so they are unit tested without a simulator.
 """
 
 import asyncio
+import math
 import time
 from typing import Awaitable, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -469,7 +470,8 @@ class Layup(Show):
 # fast break uses a one-piece figure (assets/brunson.usda) and lets physics do
 # the running: the figure and the ball (assets/fastbreak_ball.usda) are both
 # authored with the same launch velocity and no gravity, and a world reset
-# restores that velocity. Only the stop, the jump and the shot are scripted.
+# restores that velocity. Running takes over both props on a shared timeline,
+# followed by the stop, gather, jump and shot.
 
 FB_FIGURE = "brunson"               # the one-piece figure prop; its origin is the floor point between his feet
 FB_HAND_OFFSET_M = (-0.22, -0.29, 1.05)  # ball centre from the figure's origin: in front of his right hand, clear of the leg
@@ -481,7 +483,23 @@ FB_STEP_HZ = 6.0                    # updates per second the scripted part aims 
 FB_POLL_S = 0.15                    # how often to check where he is during the run
 FB_RUN_TIMEOUT_S = 40.0             # wall-clock; the run takes about 4 s of simulator time
 FB_DROP_UPDATES = 6                 # the ball has no gravity, so its fall from the rim to the floor is scripted too
-FB_STAGES = ("launch", "run", "jump", "shot", "drop", "done")
+FB_DRIBBLE_PERIOD_S = 1.2           # simulator seconds per bounce; visible at the VM's low update rate
+FB_RUN_SPEED_M_S = 3.0             # same forward speed as the launch assets
+FB_GATHER_UPDATES = 3              # raise the final bounce into the hand before jumping
+FB_STAGES = ("launch", "run", "gather", "jump", "shot", "drop", "done")
+
+
+def fastbreak_dribble_position(feet: Sequence[float], elapsed_s: float) -> Vec:
+    """Ball beside the running figure, bouncing from hand height to the floor.
+
+    Scripted positions only: placing the no-gravity ball clears its forward
+    velocity, so both props are placed from one shared running timeline.
+    """
+    hand = add(feet, FB_HAND_OFFSET_M)
+    phase = (elapsed_s / FB_DRIBBLE_PERIOD_S) % 1.0
+    fall = 2.0 * min(phase, 1.0 - phase)
+    floor = feet[2] + BALL_RADIUS_M
+    return (hand[0], hand[1], hand[2] - (hand[2] - floor) * fall ** 2)
 
 
 def takeoff_point(hoop: Sequence[float], start: Sequence[float], distance_m: float = FB_TAKEOFF_FROM_HOOP_M) -> Vec:
@@ -517,7 +535,7 @@ class FastBreak:
 
     `launch()` starts the run: it is a world reset, which restores the launch
     velocity authored in the two USD files (and sends every arm home). `run()`
-    then waits for him to reach the take-off point, stops him there, and
+    then scripts the figure and ball together to the take-off point, gathers, and
     scripts the jump, the shot and the ball's fall. `hold()` pins both at
     their spawn poses, for the time between `reset` and `run`.
 
@@ -591,6 +609,15 @@ class FastBreak:
         await self.world.do_command({"command": "reset"})
         self.launched_at = self.clock()
 
+    async def _sim_time(self) -> float:
+        status = await self.world.do_command({"command": "status"})
+        if status.get("playing") is False:
+            raise RuntimeError("Fast-break dribbling requires a playing simulator")
+        value = status.get("sim_time", status.get("sim_time_s"))
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise RuntimeError("World status must provide finite simulator time")
+        return float(value)
+
     async def run(self) -> dict:
         """Everything after `launch()`. Calls `launch()` first if nobody has."""
         if self.launched_at is None:
@@ -609,16 +636,44 @@ class FastBreak:
         takeoff = takeoff_point(hoop, first)
 
         arrived = False
-        while moving and self.clock() - begun < FB_RUN_TIMEOUT_S:
-            if reached(position, first, takeoff):
-                arrived = True
-                break
-            await self.sleep(FB_POLL_S)
-            position, _ = await self._pose(self.figure)
+        last_ball = add(position, FB_HAND_OFFSET_M)
+        if moving:
+            # Freeze both props before taking over their motion. Otherwise ball
+            # placements trail a figure that keeps gliding during network calls.
+            await self._place({self.figure: position, self.ball: last_ball})
+            run_start = position
+            distance = math.sqrt(sum((takeoff[i] - run_start[i]) ** 2 for i in range(3)))
+            duration = distance / FB_RUN_SPEED_M_S
+            dribble_start = previous_sim_time = await self._sim_time()
+            while self.clock() - begun < FB_RUN_TIMEOUT_S:
+                now = await self._sim_time()
+                if now < previous_sim_time:
+                    raise RuntimeError("Simulator time moved backwards during fast-break dribbling")
+                previous_sim_time = now
+                elapsed = now - dribble_start
+                fraction = min(1.0, elapsed / duration) if duration > 0 else 1.0
+                feet = tuple(run_start[i] + (takeoff[i] - run_start[i]) * fraction for i in range(3))
+                last_ball = fastbreak_dribble_position(feet, elapsed)
+                await self._place({self.figure: feet, self.ball: last_ball})
+                if fraction >= 1.0:
+                    arrived = True
+                    break
+                await self.sleep(FB_POLL_S)
 
         scored = False
         if arrived:
             # Stop him exactly at the take-off point; a set_prop_pose also zeroes the launch velocity.
+            self._stage("gather")
+            hand = add(takeoff, FB_HAND_OFFSET_M)
+            gather_start = (hand[0], hand[1], last_ball[2])
+            await self._place({self.figure: takeoff, self.ball: gather_start})
+            for i in range(1, FB_GATHER_UPDATES + 1):
+                tick = self.clock()
+                fraction = i / FB_GATHER_UPDATES
+                eased = fraction * fraction * (3.0 - 2.0 * fraction)
+                await self._place({self.ball: (hand[0], hand[1],
+                                             gather_start[2] + (hand[2] - gather_start[2]) * eased)})
+                await self._pace(tick)
             self._stage("jump")
             heights = jump_heights()
             top = len(heights) // 2
@@ -658,7 +713,7 @@ class FastBreak:
         took = round(self.clock() - begun, 1)
         if scored:
             summary = (
-                f"ran the fast break to the hoop at ({hoop[0]:.2f}, {hoop[1]:.2f}), "
+                f"dribbled the fast break to the hoop at ({hoop[0]:.2f}, {hoop[1]:.2f}), "
                 f"jumped {FB_JUMP_HEIGHT_M:.1f} m and scored ({took} s)"
             )
         elif not moving:
