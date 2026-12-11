@@ -290,10 +290,10 @@
         "max_joint_deg_s": 120,
         "world": "sim-world",
         "initial_joint_positions_deg": [
-          66,
+          123,
           -90,
           90,
-          -170,
+          -173,
           -90,
           0
         ],
@@ -336,10 +336,10 @@
         "max_joint_deg_s": 120,
         "world": "sim-world",
         "initial_joint_positions_deg": [
-          294,
+          237,
           -90,
           90,
-          -170,
+          -173,
           -90,
           0
         ],
@@ -382,10 +382,10 @@
         "max_joint_deg_s": 120,
         "world": "sim-world",
         "initial_joint_positions_deg": [
-          160,
+          177,
           -90,
           90,
-          -122,
+          -168,
           -90,
           0
         ],
@@ -491,6 +491,24 @@
               -1.2,
               0.9,
               4.0
+            ]
+          },
+          {
+            "camera": "baseline-cam-left",
+            "arm": "baseline-arm-left",
+            "base_m": [
+              9.0,
+              9.0,
+              2.0
+            ]
+          },
+          {
+            "camera": "baseline-cam-right",
+            "arm": "baseline-arm-right",
+            "base_m": [
+              9.0,
+              -9.0,
+              2.0
             ]
           }
         ],

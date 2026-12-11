@@ -85,7 +85,7 @@ This replaces the bouncing ball as the judged scene. The bouncing-ball code, ass
 | `run` | Launches the play, then every camera in `cameras` follows the ball. Scoring starts when the active camera locks on and lasts until the play ends. Passes only if the ball stayed in frame **and** he scored. |
 | `fast_break` | The play alone, with no cameras or scoring |
 
-**Service attributes on the machine:** `"play": "fast_break"`, `cameras` (wrist-cam on pick-arm, sky-cam on sky-arm, each with `base_m`), `acquire_s` 8, `window_s` 6, `lose_after_s` 0.4, `min_fraction` 0.7, `max_gap_s` 1.2, `min_loop_hz` 1.5.
+**Service attributes on the machine:** `"play": "fast_break"`, `cameras` (wrist-cam on pick-arm, sky-cam on sky-arm, baseline-cam-left and baseline-cam-right on their arms, each with `base_m`), `acquire_s` 8, `window_s` 6, `lose_after_s` 0.4, `min_fraction` 0.7, `max_gap_s` 1.2, `min_loop_hz` 1.5.
 
 **Measured on the machine, inside the module, two cameras:**
 
@@ -206,8 +206,8 @@ Added by #24 and live on `team-green` since 18:52 UTC. None of it is used by the
 | `court` | `usd` prop from `assets/court.usda` (tag `court-asset-2`): a regulation NBA court with no physics. Placed at x = 14.9256 m, which puts the baseline at x = 0.6: `pick-arm` is 0.6 m behind it, the ball's line 0.9 m inside it, and the hoop over (2.2, 0) at 3.05 m. The basket's support post is at (-1.8, 0), behind `pick-arm`. Floor markings are 2 to 8 mm above the ground plane. |
 | `stand_left`, `stand_right` | fixed cubes, 0.5 x 0.5 x 1.0 m, at (-0.3, +2.0) and (-0.3, -2.0) |
 | `sky_tower`, `broadcast_tower` | fixed cubes: 0.4 x 0.4 x 4.0 m at (-1.2, 0.9), and 0.5 x 0.5 x 4.5 m at (6.0, -8.3), just outside the sideline |
-| `baseline-arm-left`, `baseline-arm-right` | UR5e copies of `pick-arm` on the stands. Home joints `[110, -90, 90, -143, -90, 0]` and `[230, -90, 90, -152, -90, 0]`. |
-| `sky-arm`, `broadcast-arm` | UR5e copies of `pick-arm` on the towers. Home joints `[160, -90, 90, -122, -90, 0]` and `[297, -90, 90, -158, -90, 0]`. |
+| `baseline-arm-left`, `baseline-arm-right` | UR5e copies of `pick-arm` on the stands. Home joints `[123, -90, 90, -173, -90, 0]` and `[237, -90, 90, -173, -90, 0]`: both face half court, where the fast break starts, and follow the ball during `run`. |
+| `sky-arm`, `broadcast-arm` | UR5e copies of `pick-arm` on the towers. Home joints `[177, -90, 90, -168, -90, 0]` (`sky-arm` faces half court; the near backboard hides the ball from it until the ball is about 5 m from the baseline) and `[297, -90, 90, -158, -90, 0]`. |
 | `baseline-cam-left`, `baseline-cam-right` | 640x480 wrist cameras, colour only. Together they see all of the ball's path, each alone about 90%. Ball radius 18 to 31 px. |
 | `sky-cam` | 1280x720 wrist camera, colour only, 4.45 m up. Sees all of the ball's path. Ball radius about 22 px. |
 | `broadcast-cam` | 1280x720 wrist camera, colour only, 5 m up at the sideline. Sees the front of the basket and about 60% of the ball's path. Ball radius about 11 px. |
